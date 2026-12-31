@@ -1,0 +1,433 @@
+package views
+
+import (
+	"context"
+	"fmt"
+	"slices"
+	"strings"
+
+	"kuldeep/components/combobox"
+	"kuldeep/components/icon"
+	selectcomp "kuldeep/components/select"
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/models"
+)
+
+func adminMailSecurityEndpoint(item models.MailSecurityException) string {
+	if item.Kind == models.MailSecurityExceptionHTTPDiscovery {
+		return item.Host
+	}
+	return strings.ToUpper(item.Protocol) + " " + item.Host + ":" + fmt.Sprintf("%d", item.Port)
+}
+
+func adminMailSecurityKindLabel(ctx context.Context, item models.MailSecurityException) string {
+	if item.Kind == models.MailSecurityExceptionHTTPDiscovery {
+		return i18n.T(ctx, "admin.security.kind.http")
+	}
+	if item.Kind == models.MailSecurityExceptionPrivateTarget {
+		return i18n.T(ctx, "admin.security.kind.private")
+	}
+	return i18n.T(ctx, "admin.security.kind.plaintext")
+}
+
+func adminMailSecurityAccounts(item models.MailSecurityException) string {
+	accounts := make([]string, 0, len(item.Accounts))
+	for _, account := range item.Accounts {
+		accounts = append(accounts, account.Email)
+	}
+	return strings.Join(accounts, ", ")
+}
+
+// AdminSecurityPage is the console's Proxies page: the administrator's
+// proxies, which accounts can connect through.
+templ AdminSecurityPage(data models.MailSecurityAdminData, verification ...AdminSecurityVerificationData) {
+	<div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+		<div class="flex-1 overflow-y-auto">
+			<div class="max-w-6xl px-6 py-8 lg:px-8 lg:py-10">
+				<div class="mb-7">
+					@adminPageHeader(adminPageHeaderProps{Title: i18n.T(ctx, "admin.nav.proxies"), Description: i18n.T(ctx, "admin.proxies.page_description")})
+				</div>
+				@OutboundProxiesPanel(data)
+			</div>
+		</div>
+	</div>
+	@AdminSecurityVerificationDialog(adminSecurityVerificationValue(verification))
+}
+
+// adminPeoplePickerProps describes a list of chosen people, each with a
+// button that takes them off it, and a picker that adds one. Each change
+// posts to Action with user_id and Field set to "true" (added) or "false"
+// (taken off), and Hidden's fields.
+type adminPeoplePickerProps struct {
+	Title       string
+	Detail      string
+	Empty       string
+	Chosen      []models.AdminWebmailUserOption
+	Candidates  []models.AdminWebmailUserOption
+	Action      string
+	CSRFToken   string
+	Field       string
+	Hidden      map[string]string
+	AddLabel    string
+	RemoveLabel string
+	Disabled    bool
+	// ReadOnly lists the chosen people without the controls.
+	ReadOnly bool
+}
+
+templ adminPeoplePickerHidden(props adminPeoplePickerProps, value string) {
+	if props.CSRFToken != "" {
+		<input type="hidden" name="_csrf" value={ props.CSRFToken }/>
+	}
+	for name, hidden := range props.Hidden {
+		<input type="hidden" name={ name } value={ hidden }/>
+	}
+	<input type="hidden" name={ props.Field } value={ value }/>
+}
+
+// adminPeoplePicker is the list of people a rule or proxy is chosen for.
+templ adminPeoplePicker(props adminPeoplePickerProps) {
+	if props.Title != "" {
+		<div class="text-sm font-semibold text-foreground">{ props.Title }</div>
+	}
+	if props.Detail != "" {
+		<p class="mt-1 text-xs leading-relaxed text-muted-foreground">{ props.Detail }</p>
+	}
+	if len(props.Chosen) == 0 {
+		<div class="mt-3 rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">{ props.Empty }</div>
+	} else {
+		<div class="mt-3 space-y-2">
+			for _, user := range props.Chosen {
+				<div class="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2">
+					<span class="min-w-0 truncate text-sm font-semibold text-foreground">{ user.Username }</span>
+					if !props.ReadOnly {
+						<form method="post" data-step-up action={ templ.URL(props.Action) }>
+							@adminPeoplePickerHidden(props, "false")
+							<input type="hidden" name="user_id" value={ user.ID }/>
+							<button type="submit" class={ mailAllowlistRemoveButtonClass() } disabled?={ props.Disabled }>{ props.RemoveLabel }</button>
+						</form>
+					}
+				</div>
+			}
+		</div>
+	}
+	if len(props.Candidates) > 0 && !props.ReadOnly {
+		<form method="post" data-step-up action={ templ.URL(props.Action) } class="mt-3 flex flex-col gap-2 sm:flex-row">
+			@adminPeoplePickerHidden(props, "true")
+			<div class="min-w-0 sm:flex-1">
+				// The first person is chosen until another is, as a choice is
+				// needed to add someone.
+				@combobox.Combobox(combobox.Props{Name: "user_id", DefaultValue: props.Candidates[0].ID}) {
+					@combobox.SelectTrigger(combobox.SelectTriggerProps{Class: "h-9 bg-background", Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "admin.allowlist.user")}}) {
+						{ props.Candidates[0].Username }
+					}
+					@combobox.Content() {
+						@combobox.Search(combobox.SearchProps{Placeholder: i18n.T(ctx, "admin.allowlist.search_users")})
+						@combobox.List() {
+							for _, user := range props.Candidates {
+								@combobox.Item(combobox.ItemProps{Value: user.ID}) {
+									{ user.Username }
+								}
+							}
+						}
+					}
+				}
+			</div>
+			<button type="submit" class={ mailAllowlistAddButtonClass() } disabled?={ props.Disabled }>{ props.AddLabel }</button>
+		</form>
+	}
+}
+
+func mailAllowlistRemoveButtonClass() string {
+	return "shrink-0 rounded-md border border-border bg-card px-2.5 py-1 text-xs font-semibold text-muted-foreground transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-red-300"
+}
+
+func mailAllowlistAddButtonClass() string {
+	return "h-9 shrink-0 rounded-md border border-border bg-card px-3 text-xs font-semibold text-foreground transition-colors hover:bg-accent disabled:cursor-not-allowed disabled:opacity-50"
+}
+
+// mailListEntry is one entry of a list: what's stored, and how it shows.
+type mailListEntry struct {
+	Value string
+	Label string
+}
+
+// mailListPlainEntries are entries that show as they're stored.
+func mailListPlainEntries(values []string) []mailListEntry {
+	entries := make([]mailListEntry, 0, len(values))
+	for _, value := range values {
+		entries = append(entries, mailListEntry{Value: value, Label: value})
+	}
+	return entries
+}
+
+// mailListEntries is a list's entries, each with a Remove that posts to
+// action, or only listed when action is empty.
+templ mailListEntries(entries []mailListEntry, empty, action, csrfToken string) {
+	if len(entries) == 0 {
+		<div class="mt-3 rounded-md border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground" data-admin-list-empty>{ empty }</div>
+	} else {
+		<div class="mt-3 space-y-2">
+			for _, entry := range entries {
+				<div class="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2" data-admin-list-entry={ entry.Value }>
+					<span class="min-w-0 truncate font-mono text-sm font-bold text-foreground">{ entry.Label }</span>
+					if action != "" {
+						<form method="post" data-step-up action={ templ.URL(action) } data-confirm-action={ i18n.T(ctx, "admin.allowlist.remove") } data-confirm-destructive data-confirm={ i18n.T(ctx, "admin.allowlist.remove_confirm", "entry", entry.Label) }>
+							<input type="hidden" name="_csrf" value={ csrfToken }/>
+							<input type="hidden" name="op" value="remove"/>
+							<input type="hidden" name="value" value={ entry.Value }/>
+							<button type="submit" class={ mailAllowlistRemoveButtonClass() }>{ i18n.T(ctx, "admin.allowlist.remove") }</button>
+						</form>
+					}
+				</div>
+			}
+		</div>
+	}
+}
+
+// mailListAddFormProps describe the form that adds an entry: what was
+// typed and why it was refused, and, when Confirm is set, what to ask
+// before it's added.
+type mailListAddFormProps struct {
+	Action, CSRFToken, Placeholder, Label string
+	Typed, Error                          string
+	Confirm, ConfirmAction                string
+}
+
+// mailListAddForm adds an entry, showing what was typed and why it was
+// refused.
+templ mailListAddForm(p mailListAddFormProps) {
+	<form
+		method="post"
+		data-step-up
+		action={ templ.URL(p.Action) }
+		class="mt-3 flex flex-col gap-2 sm:flex-row"
+		data-admin-list-add
+		data-confirm-action?={ p.ConfirmAction != "" }
+		data-confirm-action={ p.ConfirmAction }
+		data-confirm?={ p.Confirm != "" }
+		data-confirm={ p.Confirm }
+	>
+		<input type="hidden" name="_csrf" value={ p.CSRFToken }/>
+		<input type="hidden" name="op" value="add"/>
+		<input name="value" type="text" required value={ p.Typed } placeholder={ p.Placeholder } aria-label={ p.Label } aria-invalid?={ p.Error != "" } autofocus class="h-9 min-w-0 sm:flex-1 rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 aria-invalid:border-destructive"/>
+		<button type="submit" class={ mailAllowlistAddButtonClass() }>{ p.Label }</button>
+	</form>
+	if p.Error != "" {
+		<p class="mt-2 text-xs font-medium text-destructive" data-admin-list-error>{ p.Error }</p>
+	}
+}
+
+// mailListProvider is Gmail's or Outlook's state, with the button that
+// changes it posting to action, or only the state when action is empty.
+templ mailListProvider(provider, name string, allowed, limited bool, action, csrfToken string) {
+	<div class="flex items-center justify-between gap-3 rounded-md border border-border bg-card px-3 py-2" data-admin-list-provider={ provider }>
+		<div class="min-w-0">
+			<span class="text-sm font-semibold text-foreground">{ name }</span>
+			<span class="ml-2 text-xs text-muted-foreground">
+				if allowed {
+					{ i18n.T(ctx, "admin.allowlist.allowed") }
+				} else if limited {
+					{ i18n.T(ctx, "admin.allowlist.refused_state") }
+				} else {
+					{ i18n.T(ctx, "admin.allowlist.allowed_unlimited") }
+				}
+			</span>
+		</div>
+		if action != "" {
+			<form method="post" data-step-up action={ templ.URL(action) }>
+				<input type="hidden" name="_csrf" value={ csrfToken }/>
+				<input type="hidden" name="value" value={ provider }/>
+				if allowed {
+					<input type="hidden" name="op" value="remove"/>
+					<button type="submit" class={ mailAllowlistRemoveButtonClass() }>{ i18n.T(ctx, "admin.allowlist.stop_allowing") }</button>
+				} else {
+					<input type="hidden" name="op" value="add"/>
+					<button type="submit" class={ mailAllowlistRemoveButtonClass() }>{ i18n.T(ctx, "admin.allowlist.allow") }</button>
+				}
+			</form>
+		}
+	</div>
+}
+
+// MailSecurityExceptionsPanel lists and adds the exceptions an administrator,
+// or the owner in personal mode, has approved. Its forms post under data.ActionBase.
+templ MailSecurityExceptionsPanel(data models.MailSecurityAdminData) {
+	// Adding an exception is a change; a role that may only look sees the
+	// approved ones.
+	if !data.ReadOnly {
+		<div class="mb-6 rounded-lg border border-amber-500/30 bg-amber-500/10 p-4">
+			<div class="flex items-start gap-3">
+				@icon.TriangleAlert(icon.Props{Class: "mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-300"})
+				<div>
+					<div class="text-sm font-bold text-amber-900 dark:text-amber-100">{ i18n.T(ctx, "admin.security.warning_title") }</div>
+					<p class="mt-1 text-sm leading-relaxed text-amber-800 dark:text-amber-200">{ i18n.T(ctx, "admin.security.warning") }</p>
+				</div>
+			</div>
+		</div>
+		<div class="grid gap-5">
+			<section class="rounded-lg border border-border bg-card p-5">
+				<div class={ adminPanelTitleClass() }>{ i18n.T(ctx, "admin.security.kind.http") }</div>
+				<p class="mt-1 text-sm text-muted-foreground">{ i18n.T(ctx, "admin.security.http_detail") }</p>
+				<form method="post" data-step-up action={ templ.URL(data.ActionBase + "/http-discovery") } class="mt-5 space-y-4" data-confirm-action={ i18n.T(ctx, "admin.security.http_confirm_action") } data-confirm={ i18n.T(ctx, "admin.security.http_confirm") }>
+					if data.CSRFTokens[data.ActionBase+"/http-discovery"] != "" {
+						<input type="hidden" name="_csrf" value={ data.CSRFTokens[data.ActionBase+"/http-discovery"] }/>
+					}
+					<div>
+						<label class="mb-1.5 block text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.security.email_domain") }</label>
+						<input name="domain" type="text" required placeholder="lab.example.test" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"/>
+					</div>
+					<label class="flex items-start gap-2.5 rounded-md border border-amber-500/20 bg-amber-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
+						<input type="checkbox" name="acknowledge" value="yes" required class="mt-0.5 size-4 shrink-0 accent-amber-600"/>
+						<span>{ i18n.T(ctx, "admin.security.http_ack") }</span>
+					</label>
+					<button type="submit" class="rounded-md border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800 transition-colors hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-200" disabled?={ data.ChangesDisabled() }>{ i18n.T(ctx, "admin.security.http_add") }</button>
+				</form>
+			</section>
+			<section class="rounded-lg border border-border bg-card p-5">
+				<div class={ adminPanelTitleClass() }>{ i18n.T(ctx, "admin.security.plaintext_title") }</div>
+				<p class="mt-1 text-sm text-muted-foreground">{ i18n.T(ctx, "admin.security.plaintext_detail") }</p>
+				<form method="post" data-step-up action={ templ.URL(data.ActionBase + "/plaintext") } class="mt-5 space-y-4" data-confirm-action={ i18n.T(ctx, "admin.security.plaintext_confirm_action") } data-confirm-destructive data-confirm={ i18n.T(ctx, "admin.security.plaintext_confirm") }>
+					if data.CSRFTokens[data.ActionBase+"/plaintext"] != "" {
+						<input type="hidden" name="_csrf" value={ data.CSRFTokens[data.ActionBase+"/plaintext"] }/>
+					}
+					<div class="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_7rem]">
+						<div>
+							<label class="mb-1.5 block text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.security.protocol") }</label>
+							@adminSecurityProtocolSelect([]string{"imap", "smtp", "http"})
+						</div>
+						<div>
+							<label class="mb-1.5 block text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.security.host") }</label>
+							<input name="host" type="text" required placeholder="mailhog.local" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"/>
+						</div>
+						<div>
+							<label class="mb-1.5 block text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.security.port") }</label>
+							<input name="port" type="number" min="1" max="65535" required placeholder="1025" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"/>
+						</div>
+					</div>
+					<label class="flex items-start gap-2.5 rounded-md border border-red-500/20 bg-red-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
+						<input type="checkbox" name="acknowledge" value="yes" required class="mt-0.5 size-4 shrink-0 accent-red-600"/>
+						<span>{ i18n.T(ctx, "admin.security.plaintext_ack") }</span>
+					</label>
+					<button type="submit" class="rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-800 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-200" disabled?={ data.ChangesDisabled() }>{ i18n.T(ctx, "admin.security.plaintext_add") }</button>
+				</form>
+			</section>
+		</div>
+		<section class="mt-5 rounded-lg border border-border bg-card p-5">
+			<div class={ adminPanelTitleClass() }>{ i18n.T(ctx, "admin.security.private_title") }</div>
+			<p class="mt-1 max-w-3xl text-sm text-muted-foreground">{ i18n.T(ctx, "admin.security.private_detail") }</p>
+			<form method="post" data-step-up action={ templ.URL(data.ActionBase + "/private-target") } class="mt-5 space-y-4" data-confirm-action={ i18n.T(ctx, "admin.security.private_confirm_action") } data-confirm={ i18n.T(ctx, "admin.security.private_confirm") }>
+				if data.CSRFTokens[data.ActionBase+"/private-target"] != "" {
+					<input type="hidden" name="_csrf" value={ data.CSRFTokens[data.ActionBase+"/private-target"] }/>
+				}
+				<div class="grid gap-3 sm:grid-cols-[8rem_minmax(0,1fr)_7rem]">
+					<div>
+						<label class="mb-1.5 block text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.security.protocol") }</label>
+						@adminSecurityProtocolSelect([]string{"http", "https", "imap", "smtp", "proxy"})
+					</div>
+					<div>
+						<label class="mb-1.5 block text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.security.host") }</label>
+						<input name="host" type="text" required placeholder={ i18n.T(ctx, "admin.allowlist.or", "a", "127.0.0.1", "b", "mail.lab.test") } class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"/>
+					</div>
+					<div>
+						<label class="mb-1.5 block text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.security.port") }</label>
+						<input name="port" type="number" min="1" max="65535" required placeholder="8080" class="h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground shadow-sm outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"/>
+					</div>
+				</div>
+				<label class="flex items-start gap-2.5 rounded-md border border-red-500/20 bg-red-500/5 p-3 text-xs leading-relaxed text-muted-foreground">
+					<input type="checkbox" name="acknowledge" value="yes" required class="mt-0.5 size-4 shrink-0 accent-red-600"/>
+					<span>{ i18n.T(ctx, "admin.security.private_ack") }</span>
+				</label>
+				<button type="submit" class="rounded-md border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs font-semibold text-red-800 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-200" disabled?={ data.ChangesDisabled() }>{ i18n.T(ctx, "admin.security.private_add") }</button>
+			</form>
+		</section>
+	}
+	<section class="mt-6 rounded-lg border border-border bg-card p-5">
+		<div class="flex items-end justify-between gap-4">
+			<div>
+				<div class={ adminPanelTitleClass() }>{ i18n.T(ctx, "admin.security.approved") }</div>
+				<p class="mt-1 text-sm text-muted-foreground">{ i18n.T(ctx, "admin.security.approved_detail") }</p>
+			</div>
+			<div class="text-xs font-semibold tabular-nums text-muted-foreground">{ i18n.T(ctx, "admin.security.total", "count", i18n.Number(ctx, len(data.Exceptions))) }</div>
+		</div>
+		if len(data.Exceptions) == 0 {
+			<div class="mt-4 rounded-lg border border-dashed border-border bg-background/35 px-4 py-8 text-center text-sm text-muted-foreground">{ i18n.T(ctx, "admin.security.none") }</div>
+		} else {
+			<div class="mt-4 space-y-3">
+				for _, item := range data.Exceptions {
+					<div class="flex flex-col gap-3 rounded-lg border border-border bg-background/45 p-4 sm:flex-row sm:items-start sm:justify-between">
+						<div class="min-w-0">
+							<div class="flex flex-wrap items-center gap-2">
+								<span class="font-mono text-sm font-bold text-foreground">{ adminMailSecurityEndpoint(item) }</span>
+								<span
+									class={
+										"rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider",
+										templ.KV("bg-amber-500/12 text-amber-800 dark:text-amber-200", item.Kind == models.MailSecurityExceptionHTTPDiscovery),
+										templ.KV("bg-red-500/12 text-red-800 dark:text-red-200", item.Kind == models.MailSecurityExceptionPlaintextTransport),
+										templ.KV("bg-red-500/12 text-red-800 dark:text-red-200", item.Kind == models.MailSecurityExceptionPrivateTarget),
+									}
+								>
+									{ adminMailSecurityKindLabel(ctx, item) }
+								</span>
+							</div>
+							if len(item.Accounts) > 0 {
+								<div class="mt-2 text-xs font-medium text-red-700 dark:text-red-300">
+									{ i18n.T(ctx, "admin.security.used_by", "accounts", adminMailSecurityAccounts(item)) }
+								</div>
+							}
+						</div>
+						if !data.ReadOnly {
+							<form method="post" data-step-up action={ templ.URL(data.ActionBase + "/exceptions/remove") } data-confirm-action={ i18n.T(ctx, "admin.security.revoke_action") } data-confirm-destructive data-confirm={ i18n.T(ctx, "admin.security.revoke_confirm") }>
+								if action := data.ActionBase + "/exceptions/remove"; data.CSRFTokens[action] != "" {
+									<input type="hidden" name="_csrf" value={ data.CSRFTokens[action] }/>
+								}
+								<input type="hidden" name="kind" value={ item.Kind }/>
+								<input type="hidden" name="entry" value={ item.ID }/>
+								<button type="submit" class="rounded-md border border-border bg-card px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:text-red-300" disabled?={ data.ChangesDisabled() }>{ i18n.T(ctx, "admin.invite.revoke") }</button>
+							</form>
+						}
+					</div>
+				}
+			</div>
+		}
+	</section>
+}
+
+// adminSecurityProtocolSelect picks the protocol of a mail security exception;
+// the first one starts selected.
+// adminSecurityProtocolLabel names a protocol of an exception: its letters,
+// or, for the proxy people add for their own accounts, the word.
+func adminSecurityProtocolLabel(ctx context.Context, protocol string) string {
+	if protocol == "proxy" {
+		return i18n.T(ctx, "admin.security.protocol_proxy")
+	}
+	return strings.ToUpper(protocol)
+}
+
+templ adminSecurityProtocolSelect(protocols []string) {
+	@adminSecurityProtocolSelectChosen(protocols, "")
+}
+
+// adminSecurityProtocolSelectChosen picks a protocol with chosen selected,
+// or the first one when chosen isn't one of them.
+templ adminSecurityProtocolSelectChosen(protocols []string, chosen string) {
+	{{
+	if !slices.Contains(protocols, chosen) {
+		chosen = protocols[0]
+	}
+	}}
+	@selectcomp.Select(selectcomp.Props{Name: "protocol", DefaultValue: chosen}) {
+		@selectcomp.Trigger(selectcomp.TriggerProps{Class: "h-9 bg-background", Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "admin.security.protocol")}}) {
+			@selectcomp.Value(selectcomp.ValueProps{Placeholder: i18n.T(ctx, "admin.security.protocol")}) {
+				{ adminSecurityProtocolLabel(ctx, chosen) }
+			}
+		}
+		@selectcomp.Content(selectcomp.ContentProps{Class: "mobile-sheet"}) {
+			for _, protocol := range protocols {
+				@selectcomp.Item(selectcomp.ItemProps{Value: protocol}) {
+					{ adminSecurityProtocolLabel(ctx, protocol) }
+				}
+			}
+		}
+	}
+}

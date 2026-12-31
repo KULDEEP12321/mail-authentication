@@ -1,0 +1,57 @@
+package views
+
+import "kuldeep/internal/models"
+
+// Inert templates reuse the real layout, including saved widths and timezone.
+// They stay outside the HTMX/history targets so switching apps needs no fetch.
+// AppSwitchEmptyPaneTemplates hold the read pane Mail and Contacts show with
+// nothing open. Switching to a section with nothing to open shows this at
+// once instead of a loading placeholder. The wolf waits here too, for the
+// mail one's icon to let it out.
+templ AppSwitchEmptyPaneTemplates() {
+	<template id="mail-view-empty">
+		@MailViewEmpty()
+	</template>
+	<template id="mail-wolf">
+		@MailWolf()
+	</template>
+	<template id="contacts-view-empty">
+		@ContactsDetail(nil, nil, false, false, nil)
+	</template>
+}
+
+// AppSwitchSidebarTemplates hold Mail's and Contacts' sidebars as of the page
+// load. Switching to a section not opened since shows this copy, inert, while
+// the panels slide, as Calendar's loading template does; one opened since
+// shows the sidebar as it was left (app.js). The live sidebar replaces it as
+// soon as it arrives. A page without accounts has none, and the switch shows
+// the sidebar's loading shape instead.
+templ AppSwitchSidebarTemplates(accounts []models.Account, uiSettings map[string]string) {
+	if accounts != nil {
+		<template id="sidebar-copy-mail">
+			@MailSidebarBody(accounts, "inbox", uiSettings, 0, models.EmailFilters{})
+		</template>
+		<template id="sidebar-copy-contacts">
+			@ContactsSidebarBody(accounts, "contacts", uiSettings, models.ContactFilters{})
+		</template>
+	}
+}
+
+templ CalendarLoadingTemplates(accounts []models.Account, uiSettings map[string]string) {
+	<template id="calendar-event-loading">
+		@CalendarEventLoadingDialog()
+	</template>
+	for _, view := range CalendarViews() {
+		{{ data := calendarLoadingData(view, uiSettings) }}
+		<template id={ "calendar-loading-" + view }>
+			@CalendarMainPane(data, uiSettings)
+			@CalendarAgendaPane(data)
+			if view == "month" {
+				@CalendarSidebarContent(accounts, true)
+				<div id="sidebar-sync-controls" inert aria-busy="true">
+					@SidebarSyncControls(accounts, "calendar")
+				</div>
+			}
+		</template>
+	}
+}

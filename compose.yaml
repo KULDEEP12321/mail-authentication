@@ -1,0 +1,50 @@
+# Example Docker Compose setup. See docs/setup.md for the details.
+#
+#   docker compose up --build -d
+#   docker compose logs kuldeep   # shows the first-run setup token
+
+services:
+  kuldeep:
+    image: kuldeep:local
+    build: .
+    container_name: kuldeep
+    restart: unless-stopped
+    ports:
+      # Reachable only from this machine, for a reverse proxy running here.
+      # Use "8090:8090" to reach Kuldeep from other machines.
+      - "127.0.0.1:8090:8090"
+    environment:
+      # The address people open in their browser.
+      KULDEEP_BASE_URL: https://mail.example.com
+      # personal (the default) or managed. See .env.example for all options.
+      # KULDEEP_AUTH_MODE: managed
+      # A reverse proxy on this machine reaches Kuldeep through the Docker
+      # network gateway. Trust it to pass the real client address.
+      # KULDEEP_TRUSTED_PROXY_CIDRS: 172.16.0.0/12
+      # Plain HTTP on a private network address, such as
+      # KULDEEP_BASE_URL=http://192.168.0.10:8090. Sign-in cookies then travel
+      # unencrypted on that network.
+      # KULDEEP_ALLOW_INSECURE_LAN: "true"
+    # Further settings, such as OAuth clients, can come from a file.
+    # env_file: .env
+    volumes:
+      - kuldeep-data:/data
+      # Temporary files, such as large uploads.
+      - kuldeep-tmp:/tmp
+    # Kuldeep writes only to the two volumes above and needs no special rights,
+    # so it gets none.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # Keep the last 30 MB of logs. Docker keeps everything by default.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  kuldeep-data:
+  kuldeep-tmp:

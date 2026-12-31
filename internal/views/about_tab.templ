@@ -1,0 +1,285 @@
+package views
+
+import (
+	"context"
+	"fmt"
+	"kuldeep/internal/i18n"
+	"strings"
+
+	"kuldeep/components/button"
+	"kuldeep/components/collapsible"
+	"kuldeep/components/icon"
+	"kuldeep/internal/attribution"
+	"kuldeep/internal/auth"
+	"kuldeep/internal/buildinfo"
+	"kuldeep/internal/updatecheck"
+)
+
+// The About tab says which build of Kuldeep is running. Everyone can open it,
+// whatever the mode or role.
+templ SettingsAboutTab(info buildinfo.Info) {
+	{{ repositoryURL := updatecheck.Default.RepositoryURL() }}
+	<div class="mt-6 space-y-6" data-settings-about>
+		<div data-setting-anchor="version" class="settings-card bg-card rounded-lg border p-6 space-y-5">
+			<div>
+				<h3 class="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-1">{ i18n.T(ctx, "about.version.title") }</h3>
+				<p class="text-xs text-muted-foreground leading-relaxed">
+					if info.Release() {
+						{ i18n.T(ctx, "about.version.release") }
+					} else {
+						{ i18n.T(ctx, "about.version.source") }
+					}
+				</p>
+			</div>
+			<dl class="settings-row border-t border-border/60 pt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-sm">
+				if info.Release() {
+					@aboutField(i18n.T(ctx, "about.field.release")) {
+						if repositoryURL != "" {
+							<a href={ templ.SafeURL(repositoryURL + "/releases/tag/" + info.Version) } target="_blank" rel="noopener noreferrer" class="font-medium text-foreground hover:text-primary" data-about-version>{ info.Version }</a>
+						} else {
+							<span class="font-mono" data-about-version>{ info.Version }</span>
+						}
+					}
+				} else {
+					@aboutField(i18n.T(ctx, "about.version.title")) {
+						<span class="font-medium text-foreground" data-about-version>{ i18n.T(ctx, "about.version.development") }</span>
+					}
+				}
+				if info.Branch != "" {
+					@aboutField(i18n.T(ctx, "about.field.branch")) {
+						<span class="font-mono" data-about-branch>{ info.Branch }</span>
+					}
+				}
+				if info.Commit != "" {
+					@aboutField(i18n.T(ctx, "about.field.commit")) {
+						if repositoryURL != "" {
+							<a href={ templ.SafeURL(repositoryURL + "/commit/" + info.Commit) } target="_blank" rel="noopener noreferrer" class="font-mono text-foreground hover:text-primary" title={ info.Commit } data-about-commit>{ info.ShortCommit() }</a>
+						} else {
+							<span class="font-mono" data-about-commit>{ info.ShortCommit() }</span>
+						}
+						if info.Modified {
+							<span class="ml-2 text-xs text-muted-foreground">{ i18n.T(ctx, "about.field.modified") }</span>
+						}
+					}
+				}
+				if !info.CommitTime.IsZero() {
+					@aboutField(i18n.T(ctx, "about.field.commit_date")) {
+						<time datetime={ info.CommitTime.UTC().Format("2006-01-02T15:04:05Z") }>{ i18n.Dates(ctx).LongMonthDate(info.CommitTime.UTC()) }</time>
+					}
+				}
+				if info.GoVersion != "" {
+					@aboutField(i18n.T(ctx, "about.field.built_with")) {
+						<span class="font-mono">{ info.GoVersion }</span>
+					}
+				}
+			</dl>
+			if repositoryURL != "" {
+				<div class="settings-row border-t border-border/60 pt-5">
+					<a href={ templ.SafeURL(repositoryURL) } target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 text-sm text-foreground hover:text-primary">
+						@icon.Github(icon.Props{Class: "size-4"})
+						{ i18n.T(ctx, "about.github") }
+						@icon.ExternalLink(icon.Props{Class: "size-3.5 text-muted-foreground"})
+					</a>
+				</div>
+			}
+		</div>
+		if repositoryURL != "" {
+			<div data-setting-anchor="updates" class="settings-card bg-card rounded-lg border p-6 space-y-5">
+				<div>
+					<h3 class="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-1">{ i18n.T(ctx, "about.updates.title") }</h3>
+					<p class="text-xs text-muted-foreground leading-relaxed">
+						if info.Release() {
+							{ i18n.T(ctx, "about.updates.release") }
+						} else {
+							{ i18n.T(ctx, "about.updates.source", "base", updatecheck.Base) }
+						}
+					</p>
+				</div>
+				@AboutUpdateCheck(nil, "")
+			</div>
+		}
+		@aboutLibraries(attribution.Bundled(), attribution.GoModules())
+	</div>
+}
+
+templ aboutLibraries(bundled, modules []attribution.Library) {
+	<div data-setting-anchor="libraries" class="settings-card bg-card rounded-lg border p-6 space-y-5" data-about-libraries>
+		<div>
+			<h3 class="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-1">{ i18n.T(ctx, "about.libraries.title") }</h3>
+			<p class="text-xs text-muted-foreground leading-relaxed">
+				{ i18n.T(ctx, "about.libraries.description") }
+				<a href="/settings/about/licenses" target="_blank" class="text-primary hover:underline">{ i18n.T(ctx, "about.libraries.licenses") }</a>.
+			</p>
+		</div>
+		<div class="settings-row border-t border-border/60 pt-5">
+			@aboutLibraryList(bundled)
+		</div>
+		<div class="settings-row border-t border-border/60 pt-5">
+			@collapsible.Collapsible() {
+				<div class="group cursor-pointer">
+					<button { collapsible.Trigger(ctx)... } class="group inline-flex items-center gap-1.5 text-sm text-foreground hover:text-primary">
+						@icon.ChevronRight(icon.Props{Class: "size-4 transition-transform group-aria-expanded:rotate-90"})
+						{ i18n.T(ctx, "about.libraries.go_modules", "count", i18n.Number(ctx, len(modules))) }
+					</button>
+				</div>
+				@collapsible.Content() {
+					<div class="pt-4">
+						@aboutLibraryList(modules)
+					</div>
+				}
+			}
+		</div>
+	</div>
+}
+
+templ aboutLibraryList(libs []attribution.Library) {
+	<ul class="space-y-2 text-sm">
+		for _, lib := range libs {
+			<li class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 min-w-0">
+				<a href={ templ.URL(lib.URL) } target="_blank" rel="noopener noreferrer" class="text-foreground hover:text-primary break-all">{ lib.Name }</a>
+				if lib.Version != "" {
+					<span class="font-mono text-xs text-muted-foreground">{ lib.Version }</span>
+				}
+				<span class="ml-auto shrink-0 text-xs text-muted-foreground">{ lib.License }</span>
+			</li>
+		}
+	</ul>
+}
+
+// AboutUpdateCheck is the check button with the last check's outcome, if
+// any: result, or errMsg when the check failed. action is where the button
+// asks, the About tab's address unless given.
+templ AboutUpdateCheck(result *updatecheck.Result, errMsg string, action ...string) {
+	<div id="about-update-check" class="settings-row border-t border-border/60 pt-5 space-y-4">
+		<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
+			<div class="min-w-0 text-sm" data-about-update-status>
+				if errMsg != "" {
+					<p class="text-destructive">{ errMsg }</p>
+				} else if result == nil {
+					<p class="text-muted-foreground">{ i18n.T(ctx, "about.updates.not_checked") }</p>
+				} else if result.Source {
+					@aboutSourceStatus(*result)
+				} else {
+					@aboutReleaseStatus(*result)
+				}
+			</div>
+			@button.Button(button.Props{
+				Variant:    button.VariantOutline,
+				Size:       button.SizeSm,
+				Class:      "shrink-0 group",
+				Attributes: aboutUpdateCheckAttributes(ctx, action),
+			}) {
+				@icon.RefreshCw(icon.Props{Class: "size-3.5 group-[.htmx-request]:animate-spin"})
+				if result == nil && errMsg == "" {
+					{ i18n.T(ctx, "about.updates.check") }
+				} else {
+					{ i18n.T(ctx, "about.updates.check_again") }
+				}
+			}
+		</div>
+		if result != nil && !result.Source && result.Available && result.Latest.Notes != "" {
+			<div class="rounded-md border border-border/60 bg-muted/30 p-3 max-h-64 overflow-y-auto">
+				<p class="text-xs font-medium text-muted-foreground mb-2">{ i18n.T(ctx, "about.updates.notes") }</p>
+				<div class="text-xs text-foreground whitespace-pre-wrap break-words leading-relaxed" data-about-release-notes>{ result.Latest.Notes }</div>
+			</div>
+		}
+		if result != nil && result.Source && len(result.Commits) > 0 {
+			<ul class="space-y-1.5 text-xs" data-about-commits>
+				for _, c := range result.Commits {
+					<li class="flex items-baseline gap-3 min-w-0">
+						<a href={ templ.URL(c.URL) } target="_blank" rel="noopener noreferrer" class="font-mono text-muted-foreground hover:text-primary shrink-0">{ shortSHA(c.SHA) }</a>
+						<span class="truncate text-foreground" title={ c.Title }>{ c.Title }</span>
+						if !c.Date.IsZero() {
+							<span class="ml-auto shrink-0 text-muted-foreground">{ i18n.Dates(ctx).ShortDate(c.Date.UTC()) }</span>
+						}
+					</li>
+				}
+			</ul>
+		}
+	</div>
+}
+
+templ aboutReleaseStatus(r updatecheck.Result) {
+	if r.Latest.Tag == "" {
+		<p class="text-muted-foreground">{ i18n.T(ctx, "about.updates.no_releases") }</p>
+	} else if r.Available {
+		<p class="font-medium text-foreground">
+			@messageWithLink(i18n.T(ctx, "about.updates.available"), "{version}", templ.URL(r.Latest.URL), r.Latest.Tag, "text-primary hover:underline")
+		</p>
+		if !r.Latest.PublishedAt.IsZero() {
+			<p class="text-xs text-muted-foreground mt-0.5">{ i18n.T(ctx, "about.updates.released", "date", i18n.Dates(ctx).LongMonthDate(r.Latest.PublishedAt.UTC())) }</p>
+		}
+	} else {
+		<p class="text-foreground">{ i18n.T(ctx, "about.updates.up_to_date") }</p>
+	}
+}
+
+templ aboutSourceStatus(r updatecheck.Result) {
+	if r.Unknown {
+		<p class="text-foreground">{ i18n.T(ctx, "about.updates.unknown", "base", updatecheck.Base) }</p>
+		if r.Head.SHA != "" {
+			<p class="text-xs text-muted-foreground mt-1" data-about-master-head>
+				{ i18n.T(ctx, "about.updates.latest_on", "base", updatecheck.Base) }
+				<a href={ templ.URL(r.Head.URL) } target="_blank" rel="noopener noreferrer" class="font-mono hover:text-primary">{ shortSHA(r.Head.SHA) }</a>
+				{ r.Head.Title }
+				if !r.Head.Date.IsZero() {
+					· { i18n.Dates(ctx).LongMonthDate(r.Head.Date.UTC()) }
+				}
+			</p>
+		}
+	} else if r.Available {
+		<p class="font-medium text-foreground">
+			{ i18n.T(ctx, "about.updates.compared", "base", updatecheck.Base) }
+			{ i18n.N(ctx, "about.updates.newer", r.Behind, "count", i18n.Number(ctx, r.Behind)) }
+			if r.CompareURL != "" {
+				<a href={ templ.URL(r.CompareURL) } target="_blank" rel="noopener noreferrer" class="ml-1 font-normal text-primary hover:underline">{ i18n.T(ctx, "about.updates.see_all") }</a>
+			}
+		</p>
+		if r.Diverged {
+			<p class="text-xs text-muted-foreground mt-0.5">{ i18n.T(ctx, "about.updates.also_diverged", "base", updatecheck.Base) }</p>
+		}
+	} else if r.Diverged {
+		<p class="text-foreground">{ i18n.T(ctx, "about.updates.diverged", "base", updatecheck.Base) }</p>
+	} else {
+		<p class="text-foreground">{ i18n.T(ctx, "about.updates.current", "base", updatecheck.Base) }</p>
+	}
+}
+
+// messageWithLink shows a translated message with a link in place of its
+// placeholder, wherever the language puts it.
+templ messageWithLink(message, placeholder string, href templ.SafeURL, label, class string) {
+	{{ before, after, _ := strings.Cut(message, placeholder) }}
+	{ before }<a href={ href } target="_blank" rel="noopener noreferrer" class={ class }>{ label }</a>{ after }
+}
+
+func shortSHA(sha string) string {
+	if len(sha) > 7 {
+		return sha[:7]
+	}
+	return sha
+}
+
+templ aboutField(label string) {
+	<dt class="text-muted-foreground">{ label }</dt>
+	<dd class="min-w-0 text-foreground">{ children... }</dd>
+}
+
+// AboutUpdateCheckPath is where the About tab's button asks for updates.
+const AboutUpdateCheckPath = "/api/settings/about/update-check"
+
+// aboutUpdateCheckAttributes make the button ask at action, the About
+// tab's address unless given. The admin console also wants proof that the
+// request came from its own page.
+func aboutUpdateCheckAttributes(ctx context.Context, action []string) templ.Attributes {
+	attributes := templ.Attributes{
+		"hx-post":         AboutUpdateCheckPath,
+		"hx-target":       "#about-update-check",
+		"hx-swap":         "outerHTML",
+		"hx-disabled-elt": "this",
+	}
+	if len(action) > 0 && action[0] != "" {
+		attributes["hx-post"] = action[0]
+		attributes["hx-vals"] = fmt.Sprintf(`{%q: %q}`, auth.CSRFFormFieldName, auth.CSRFToken(ctx, "POST", action[0]))
+	}
+	return attributes
+}

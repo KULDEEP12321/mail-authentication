@@ -1,0 +1,206 @@
+package views
+
+import (
+	"kuldeep/components"
+	"kuldeep/components/drawer"
+	"kuldeep/components/icon"
+	"kuldeep/components/toast"
+	"kuldeep/internal/assetver"
+	"kuldeep/internal/auth"
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/models"
+)
+
+// AdminShell is a whole admin console page: the sidebar, the phone
+// navigation, and the page's content in #main-content.
+templ AdminShell(page AdminShellPage) {
+	@adminDocument(page.UISettings, i18n.T(ctx, "admin.page_title"), adminPanelStyle, page.Section, page.Scope, AdminMain(page), adminPanelScripts())
+}
+
+// AdminMain is the console's main area on its own, for requests that only
+// replace it. It carries the page's toasts, so a replaced area shows them
+// too.
+templ AdminMain(page AdminShellPage) {
+	<div
+		id="main-content"
+		class="relative flex min-h-0 min-w-0 flex-1"
+		if page.DialogReturn != "" {
+			data-admin-dialog-return={ page.DialogReturn }
+		}
+	>
+		@AdminNavigationLoading()
+		for _, item := range page.Toasts {
+			@toast.Toast(adminToastProps(item))
+		}
+		@page.Content
+	</div>
+}
+
+// AdminAccountShell shows the administrator's own sign-in methods and
+// sessions inside the console, as one scrolling page.
+templ AdminAccountShell(uiSettings map[string]string, content templ.Component) {
+	@adminDocument(uiSettings, i18n.T(ctx, "admin.security_page_title"), adminAccountStyle, AdminSectionAccountSecurity, models.AdminWebmailScope{}, adminAccountMain(content), adminAccountScripts())
+}
+
+templ adminDocument(uiSettings map[string]string, title string, style string, section string, scope models.AdminWebmailScope, main templ.Component, scripts templ.Component) {
+	<!DOCTYPE html>
+	<html lang={ pageLang(ctx) } class={ themeClass(uiSettings) } data-theme={ themeStyle(uiSettings) }>
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ title }</title>
+			<link rel="icon" type="image/svg+xml" href={ assetver.URL("/assets/logo.svg") }/>
+			<link rel="stylesheet" href={ assetver.URL("/assets/css/output.css") }/>
+			@I18nScripts()
+			// Questions before a change (data-confirm, kuldeepConfirm) and the
+			// app's small shared behaviors.
+			<script src={ assetver.URL("/assets/js/actions.js") }></script>
+			@templ.Raw(style)
+			@components.Scripts()
+		</head>
+		<body class="h-screen overflow-hidden bg-background text-foreground antialiased surface-desk" data-management-shell>
+			<div class="flex h-full min-h-0 overflow-hidden bg-background">
+				@adminSidebar(section, scope)
+				<div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+					@adminMobileNav(section, scope)
+					@main
+				</div>
+			</div>
+			@AppQuestionDialogs()
+			@drawer.PhoneSheet()
+			@toast.Toaster(toast.ToasterProps{Expand: true})
+			@scripts
+		</body>
+	</html>
+}
+
+templ adminSidebar(section string, scope models.AdminWebmailScope) {
+	<aside data-settings-search-root data-settings-search-source={ AdminSearchPath } class="hidden lg:flex w-64 shrink-0 flex-col border-r border-border bg-card/75 backdrop-blur-sm">
+		<div class="border-b border-border px-5 py-5">
+			<a href="/admin" class="inline-flex items-center gap-2.5 text-foreground hover:text-primary">
+				@KuldeepLogo("h-8 w-8 shrink-0", "Kuldeep")
+				<span class="text-lg font-bold tracking-tight" style="font-family:var(--font-serif)">Kuldeep Admin</span>
+			</a>
+			if name := BrandingFrom(ctx).ServerName; name != "" {
+				<p class="mt-2 truncate text-xs font-semibold leading-relaxed text-foreground" data-branding-server-name>{ name }</p>
+			} else {
+				<p class="mt-2 text-xs leading-relaxed text-muted-foreground">{ i18n.T(ctx, "admin.workspace.managed") }</p>
+			}
+		</div>
+		@settingsSearchField("admin-search", "")
+		<nav class="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4" data-settings-categories aria-label={ i18n.T(ctx, "admin.sections") }>
+			for _, group := range adminNavigationGroups(ctx, section, scope) {
+				<div>
+					if group.Label != "" {
+						<p class="px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{ group.Label }</p>
+					}
+					<div class="space-y-1">
+						for _, link := range group.Items {
+							@adminNavigationLink(link)
+						}
+					</div>
+				</div>
+			}
+		</nav>
+		@settingsSearchPanel("admin-search", "min-h-0")
+		@adminSidebarFooter(section)
+	</aside>
+}
+
+// adminSidebarFooter holds the administrator's own account and sign-out.
+// It doesn't name them: the account page keeps the username hidden until a
+// stale session verifies again.
+templ adminSidebarFooter(section string) {
+	<div class="border-t border-border px-3 py-3">
+		<div class="space-y-1">
+			@adminNavigationLink(adminNavLinkFor(ctx, adminAccountNavItem, section, models.AdminWebmailScope{}))
+			<form method="post" action="/auth/logout">
+				<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/auth/logout") }/>
+				<button type="submit" class={ adminNavLinkClass(false) }>
+					@icon.LogOut(icon.Props{Class: "size-4 shrink-0"})
+					<span class="min-w-0 truncate">{ i18n.T(ctx, "admin.sign_out") }</span>
+				</button>
+			</form>
+		</div>
+	</div>
+}
+
+templ adminNavigationLink(link adminNavLinkView) {
+	<a
+		href={ templ.URL(link.Href) }
+		data-admin-navigation-link
+		data-admin-navigation-label={ link.Label }
+		if link.Active {
+			aria-current="page"
+		}
+		class={ adminNavLinkClass(link.Active) }
+	>
+		@link.Icon(icon.Props{Class: "size-4 shrink-0"})
+		<span class="min-w-0 truncate">{ link.Label }</span>
+	</a>
+}
+
+// adminMobileNav replaces the sidebar on small screens: one scrolling row
+// of sections, with sign-out next to the name and the search under it. The
+// search's results take the row's place, and leave the page some room.
+templ adminMobileNav(section string, scope models.AdminWebmailScope) {
+	<header data-settings-search-root data-settings-search-source={ AdminSearchPath } data-settings-search-closes class="lg:hidden shrink-0 border-b border-border bg-card">
+		<div class="flex items-center justify-between gap-3 px-4 py-3">
+			<a href="/admin" class="font-bold text-foreground" style="font-family:var(--font-serif)">Kuldeep Admin</a>
+			<form method="post" action="/auth/logout">
+				<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/auth/logout") }/>
+				<button type="submit" class="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label={ i18n.T(ctx, "admin.sign_out") } title={ i18n.T(ctx, "admin.sign_out") }>
+					@icon.LogOut(icon.Props{Class: "size-4"})
+				</button>
+			</form>
+		</div>
+		@settingsSearchField("admin-search-phone", "pt-0 pb-3")
+		<nav class="flex gap-1 overflow-x-auto px-3 pb-3" data-settings-categories aria-label={ i18n.T(ctx, "admin.sections") }>
+			for _, link := range adminMobileNavigation(ctx, section, scope) {
+				<a
+					href={ templ.URL(link.Href) }
+					data-admin-navigation-link
+					data-admin-navigation-label={ link.Short }
+					if link.Active {
+						aria-current="page"
+					}
+					class={ adminMobileNavLinkClass(link.Active) }
+				>{ link.Short }</a>
+			}
+		</nav>
+		@settingsSearchPanel("admin-search-phone", "max-h-[45dvh] pt-0")
+	</header>
+}
+
+templ adminAccountMain(content templ.Component) {
+	<main id="main-content" class="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+		<div class="w-full max-w-3xl px-8 pt-10 pb-6">
+			<div class="mb-6">
+				<p class="text-xs font-semibold uppercase tracking-[0.18em] text-primary">{ i18n.T(ctx, "admin.account.eyebrow") }</p>
+				<h1 class="mt-2 text-2xl font-bold" style="font-family:var(--font-serif)">{ i18n.T(ctx, "admin.nav.account_security") }</h1>
+				<p class="mt-1 text-sm text-muted-foreground">{ i18n.T(ctx, "admin.account.description") }</p>
+			</div>
+			@content
+		</div>
+	</main>
+}
+
+templ adminPanelScripts() {
+	<script src={ assetver.URL("/assets/js/htmx.min.js") }></script>
+	<script src={ assetver.URL("/assets/js/activity.js") }></script>
+	<script src={ assetver.URL("/assets/js/ui-settings.js") }></script>
+	<script src={ assetver.URL("/assets/js/passkey-authentication.js") }></script>
+	<script src={ assetver.URL("/assets/js/admin.js") }></script>
+	<script src={ assetver.URL("/assets/js/settings-search.js") }></script>
+	<script src={ assetver.URL("/assets/js/diagnostics.js") }></script>
+}
+
+templ adminAccountScripts() {
+	<script src={ assetver.URL("/assets/js/htmx.min.js") }></script>
+	<script src={ assetver.URL("/assets/js/activity.js") }></script>
+	<script src={ assetver.URL("/assets/js/ui-settings.js") }></script>
+	<script src={ assetver.URL("/assets/js/passkey-registration.js") }></script>
+	<script src={ assetver.URL("/assets/js/passkey-authentication.js") }></script>
+	<script src={ assetver.URL("/assets/js/settings.js") }></script>
+	<script src={ assetver.URL("/assets/js/settings-search.js") }></script>
+}

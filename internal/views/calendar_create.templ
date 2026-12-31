@@ -1,0 +1,398 @@
+package views
+
+import (
+	"kuldeep/internal/calendar"
+	"kuldeep/internal/i18n"
+	"kuldeep/utils"
+	"kuldeep/components/button"
+	"kuldeep/components/checkbox"
+	"kuldeep/components/datepicker"
+	"kuldeep/components/dialog"
+	"kuldeep/components/icon"
+	"kuldeep/components/input"
+	"kuldeep/components/label"
+	"kuldeep/components/popover"
+	"kuldeep/components/combobox"
+	selectcomp "kuldeep/components/select"
+	"kuldeep/components/timefield"
+	"slices"
+	"strconv"
+)
+
+templ CalendarCreateDialog(data CalendarCreateData) {
+	{{
+		editing := data.EventID != ""
+		title, closeLabel, submitLabel, action := i18n.T(ctx, "calendar.new_event"), i18n.T(ctx, "calendar.create.close_new"), i18n.T(ctx, "calendar.create.submit_new"), "/api/calendar/events"
+		if editing {
+			title, closeLabel, submitLabel, action = i18n.T(ctx, "calendar.create.title_edit"), i18n.T(ctx, "calendar.create.close_edit"), i18n.T(ctx, "calendar.create.submit_edit"), calendarEventDetailsURL(data.EventID)
+		}
+		if data.EditSeries {
+			title, closeLabel, submitLabel = i18n.T(ctx, "calendar.edit_series"), i18n.T(ctx, "calendar.create.close_series"), i18n.T(ctx, "calendar.create.submit_series")
+		}
+	}}
+	@dialog.Dialog(dialog.Props{ID: "calendar-create-dialog"}) {
+		@dialog.Content(dialog.ContentProps{
+			HideCloseButton: true,
+			Class:           calendarDialogClass("sm:max-w-xl"),
+			Attributes:      templ.Attributes{"aria-labelledby": "calendar-create-title"},
+		}) {
+			<header class="flex shrink-0 items-center justify-between gap-4 px-5 pt-5 pb-3 sm:px-6">
+				@dialog.Title(dialog.TitleProps{ID: "calendar-create-title", Class: "text-xl font-semibold tracking-tight", Attributes: templ.Attributes{"style": "font-family: var(--font-serif)"}}) {
+					{ title }
+				}
+				@button.Button(button.Props{Variant: button.VariantGhost, Size: button.SizeIcon, Class: "-mr-2 size-8 text-muted-foreground", Attributes: utils.MergeAttributes(dialog.Close(ctx), templ.Attributes{"aria-label": closeLabel})}) {
+					@icon.X(icon.Props{Class: "size-4"})
+				}
+			</header>
+			<form id="calendar-create-form" data-calendar-create-form data-calendar-event-id={ data.EventID } data-calendar-teams-replace-delete={ data.TeamsReplaceDelete } data-calendar-edit-series={ strconv.FormatBool(data.EditSeries) } data-calendar-edit-occurrence={ strconv.FormatBool(data.EditOccurrence) } data-request-id={ data.RequestID } class="flex min-h-0 flex-1 flex-col" action={ templ.SafeURL(action) } method="post">
+				<input type="hidden" name="request_id" value={ data.RequestID }/>
+				if editing {
+					<input type="hidden" name="version" value={ data.Version }/>
+				}
+				if data.EditSeries {
+					<input type="hidden" name="edit_scope" value="series"/>
+				} else if data.EditOccurrence {
+					<input type="hidden" name="edit_scope" value="occurrence"/>
+				}
+				<div class="shrink-0 px-5 pt-1 pb-5 sm:px-6" data-calendar-create-title-field>
+					@label.Label(label.Props{For: "calendar-create-summary", Class: "sr-only"}) {
+						{ i18n.T(ctx, "calendar.create.title_label") }
+					}
+					@input.Input(input.Props{ID: "calendar-create-summary", Name: "summary", Value: data.Summary, Placeholder: i18n.T(ctx, "calendar.create.add_title"), Class: "h-11 text-base font-medium md:text-base", Attributes: templ.Attributes{"maxlength": "255", "autocomplete": "off"}})
+				</div>
+				<div class="relative flex min-h-0 flex-1 flex-col overflow-hidden" data-calendar-create-viewport>
+					<div class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 pt-1 pb-5 sm:px-6" data-calendar-create-body>
+						if data.EditSeries {
+							@calendarDialogNotice() {
+								{ i18n.T(ctx, "calendar.create.series_notice") }
+							}
+						} else if data.EditOccurrence {
+							@calendarDialogNotice() {
+								{ i18n.T(ctx, "calendar.create.occurrence_notice") }
+							}
+						}
+						@calendarDialogRow(icon.CalendarDays(icon.Props{Class: "size-4"}), "pt-2.5") {
+							<div class="space-y-1.5">
+								@label.Label(label.Props{For: "calendar-create-source", Class: "sr-only"}) {
+									{ i18n.T(ctx, "calendar.calendar") }
+								}
+								// The source can't change while editing, but its input still
+								// sends it: the trigger is disabled, not the select.
+								@selectcomp.Select(selectcomp.Props{Name: "source_id", Required: true, DefaultValue: data.SourceID, Attributes: templ.Attributes{"data-calendar-create-source-select": ""}}) {
+									@selectcomp.Trigger(selectcomp.TriggerProps{ID: "calendar-create-source", Attributes: templ.Attributes{"disabled": editing || len(data.Sources) == 0}}) {
+										if len(data.Sources) == 0 {
+											@selectcomp.Value(selectcomp.ValueProps{Placeholder: i18n.T(ctx, "calendar.create.no_calendars")})
+										} else if label := calendarCreateSourceLabel(ctx, data.Sources, data.SourceID); label != "" {
+											@selectcomp.Value() {
+												{ label }
+											}
+										} else {
+											@selectcomp.Value(selectcomp.ValueProps{Placeholder: i18n.T(ctx, "calendar.choose_calendar")})
+										}
+									}
+									@selectcomp.Content(selectcomp.ContentProps{Class: "mobile-sheet"}) {
+										for _, source := range data.Sources {
+											@selectcomp.Item(selectcomp.ItemProps{Value: source.ID, Disabled: !source.Writable, Class: "pr-7", Attributes: templ.Attributes{"data-calendar-source-writable": strconv.FormatBool(source.Writable), "data-calendar-source-authorized": strconv.FormatBool(source.Authorized), "data-calendar-source-provider": source.Provider}}) {
+												{ calendarCreateSourceLabel(ctx, []CalendarCreateSource{source}, source.ID) }
+											}
+										}
+									}
+								}
+								<p data-calendar-create-access hidden class="text-xs leading-relaxed text-muted-foreground"></p>
+							</div>
+						}
+						@calendarDialogRow(icon.Clock3(icon.Props{Class: "size-4"}), "pt-2.5") {
+							<fieldset class="min-w-0 space-y-2">
+								<legend class="sr-only">{ i18n.T(ctx, "calendar.create.date_time") }</legend>
+								@calendarCreateDateTimeLine("start", i18n.T(ctx, "calendar.create.starts"), data.Date, data.StartTime, data.AllDay)
+								@calendarCreateDateTimeLine("end", i18n.T(ctx, "calendar.create.ends"), data.EndDate, data.EndTime, data.AllDay)
+								<div class="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-2">
+									@label.Label(label.Props{For: "calendar-create-all-day", Class: "inline-flex shrink-0 cursor-pointer items-center gap-2 font-normal"}) {
+										@checkbox.Checkbox(checkbox.Props{ID: "calendar-create-all-day", Name: "all_day", Value: "true", DefaultChecked: data.AllDay})
+										{ i18n.T(ctx, "calendar.all_day") }
+									}
+									<div class="min-w-48 flex-1" data-calendar-create-timezone hidden?={ data.AllDay }>
+										@label.Label(label.Props{For: "calendar-create-timezone", Class: "sr-only"}) {
+											{ i18n.T(ctx, "calendar.create.time_zone") }
+										}
+										// app.js lists the browser's time zones.
+										@combobox.Combobox(combobox.Props{Name: "timezone", DefaultValue: data.TimeZone, Attributes: templ.Attributes{"data-calendar-create-timezone-select": ""}}) {
+											@combobox.SelectTrigger(combobox.SelectTriggerProps{ID: "calendar-create-timezone", Placeholder: i18n.T(ctx, "calendar.create.choose_time_zone")}) {
+												if data.TimeZone != "" {
+													{ data.TimeZone }
+												} else {
+													{ i18n.T(ctx, "calendar.create.choose_time_zone") }
+												}
+											}
+											@combobox.Content(combobox.ContentProps{Class: "mobile-sheet"}) {
+												@combobox.Search(combobox.SearchProps{Placeholder: i18n.T(ctx, "calendar.create.search_time_zones")})
+												@combobox.List() {
+													@combobox.Group() {
+														@combobox.Item(combobox.ItemProps{Value: data.TimeZone}) {
+															{ data.TimeZone }
+														}
+													}
+												}
+											}
+										}
+									</div>
+									<p data-calendar-create-date-help hidden?={ !data.AllDay } role="status" aria-live="polite" aria-atomic="true" class="min-w-0 flex-1 text-xs leading-4 text-muted-foreground">{ i18n.T(ctx, "calendar.create.all_day_help") }</p>
+								</div>
+							</fieldset>
+						}
+						if !data.EditOccurrence {
+							@calendarDialogRow(icon.Repeat(icon.Props{Class: "size-4"}), "pt-2.5") {
+								@CalendarRecurrenceFields(data)
+							}
+						}
+						@calendarDialogRow(icon.Bell(icon.Props{Class: "size-4"}), "pt-2.5") {
+							{{ reminder, choices := calendarReminderChoices(ctx, data) }}
+							@label.Label(label.Props{For: "calendar-create-reminder", Class: "sr-only"}) {
+								{ i18n.T(ctx, "calendar.create.reminder") }
+							}
+							@calendarSelect("calendar-create-reminder", "reminder", reminder, pairChoices(choices))
+						}
+						@calendarDialogRow(icon.CalendarCheck(icon.Props{Class: "size-4"}), "pt-2.5") {
+							{{ showAs, showAsChoices := calendarShowAsChoices(ctx, data) }}
+							@label.Label(label.Props{For: "calendar-create-show-as", Class: "sr-only"}) {
+								{ i18n.T(ctx, "calendar.create.show_as") }
+							}
+							@calendarSelect("calendar-create-show-as", "show_as", showAs, pairChoices(showAsChoices))
+						}
+						@calendarDialogRow(icon.Lock(icon.Props{Class: "size-4"}), "pt-2.5") {
+							{{ private := calendarPrivateValue(data) }}
+							@label.Label(label.Props{For: "calendar-create-private", Class: "sr-only"}) {
+								{ i18n.T(ctx, "calendar.create.visibility") }
+							}
+							@calendarSelect("calendar-create-private", "private", private, []selectChoice{{Value: "false", Label: i18n.T(ctx, "calendar.create.default_visibility")}, {Value: "true", Label: i18n.T(ctx, "calendar.private")}})
+						}
+						@calendarDialogRow(icon.MapPin(icon.Props{Class: "size-4"}), "pt-2.5") {
+							@label.Label(label.Props{For: "calendar-create-location", Class: "sr-only"}) {
+								{ i18n.T(ctx, "calendar.location") }
+							}
+							@input.Input(input.Props{ID: "calendar-create-location", Name: "location", Value: data.Location, Placeholder: i18n.T(ctx, "calendar.create.add_location"), Attributes: templ.Attributes{"maxlength": "1024"}})
+						}
+						@calendarDialogRow(icon.Users(icon.Props{Class: "size-4"}), "pt-2.5") {
+							<div class="relative space-y-1.5">
+								@label.Label(label.Props{For: "calendar-create-guests", Class: "sr-only"}) {
+									{ i18n.T(ctx, "calendar.create.guests") }
+								}
+								<div class="contents">
+									@popover.Popover(popover.Props{ID: "calendar-guests-dropdown"}) {
+										<span class="contents" { popover.Anchor(ctx)... }>
+											@input.Input(input.Props{
+												ID: "calendar-create-guests", Type: input.TypeText, Name: "guests", Value: data.Guests,
+												Placeholder: i18n.T(ctx, "calendar.create.add_guests"),
+												Attributes: templ.Attributes{
+													"maxlength": "16384", "autocomplete": "off",
+													"data-1p-ignore": "true", "data-bwignore": "true", "data-lpignore": "true",
+													"hx-get": "/api/calendar/guest-suggestions", "hx-trigger": "input changed delay:200ms",
+													"hx-params": "guests", "hx-target": "#calendar-guest-suggestions", "hx-sync": "this:replace",
+													"role": "combobox", "aria-autocomplete": "list", "aria-expanded": "false", "aria-controls": "calendar-guest-suggestions",
+													"data-on-focus": onAction("updateCalendarGuestDropdown", actionClosest("[data-calendar-create-form]")),
+													"data-on-click": onAction("updateCalendarGuestDropdown", actionClosest("[data-calendar-create-form]")),
+													"data-on-keydown": onAction("handleCalendarGuestKeydown", actionEvent, actionElement),
+												},
+											})
+										</span>
+										@popover.Content(popover.ContentProps{Side: popover.SideBottom, Align: popover.AlignStart, Class: "z-50 max-w-[calc(100vw-2rem)] overflow-hidden rounded-md border bg-popover p-1 text-popover-foreground shadow-md", Attributes: templ.Attributes{"data-calendar-guests-dropdown-content": "", "data-on-toggle": onAction("syncCalendarGuestDropdownState", actionElement, actionEvent)}}) {
+											<div id="calendar-guest-suggestions" class="max-h-60 overflow-y-auto" role="listbox" aria-label={ i18n.T(ctx, "calendar.create.matching_contacts") }></div>
+										}
+									}
+								</div>
+								<p class="text-xs text-muted-foreground" data-calendar-guests-help>{ i18n.T(ctx, "calendar.create.guests_help") }</p>
+							</div>
+						}
+						<template data-calendar-teams-checking>
+							@CalendarTeamsOption(CalendarTeamsData{State:"checking"})
+						</template>
+						<template data-calendar-meet-checking>
+							@CalendarTeamsOption(CalendarTeamsData{State:"checking",Provider:"gmail"})
+						</template>
+						@calendarMeetingRow(data)
+						@calendarDialogRow(icon.TextAlignStart(icon.Props{Class: "size-4"}), "pt-2.5") {
+							@CalendarDescriptionEditor(data)
+						}
+					</div>
+				</div>
+				if data.EditSeries {
+					// Shown when the server asks: a time or repeat change resets the
+					// dates changed one by one, which the organizer has to confirm.
+					<label data-calendar-series-reset hidden class="flex shrink-0 items-start gap-2 border-t border-border px-5 pt-3 text-sm sm:px-6">
+						<input type="checkbox" name="reset_series_dates" value="true" class="mt-0.5"/>
+						<span>{ i18n.T(ctx, "calendar.create.reset_series") }</span>
+					</label>
+				}
+				<p data-calendar-create-error role="alert" aria-atomic="true" tabindex="-1" hidden class="max-h-24 shrink-0 overflow-y-auto border-t border-border px-5 py-3 text-sm leading-relaxed text-destructive sm:px-6"></p>
+				<footer class="flex shrink-0 items-center justify-end gap-2 px-5 py-3 sm:px-6">
+					@button.Button(button.Props{Variant: button.VariantGhost, Class: "font-semibold", Attributes: dialog.Close(ctx)}) {
+						{ i18n.T(ctx, "common.cancel") }
+					}
+					@button.Button(button.Props{Type: button.TypeSubmit, Class: "btn-skeuo font-semibold disabled:cursor-not-allowed", Attributes: templ.Attributes{"data-calendar-create-submit": "", "data-on-click": onAction("prepareCalendarDescriptionSubmit", actionEvent, actionElement)}}) {
+						<span data-calendar-create-spinner hidden>
+							@icon.LoaderCircle(icon.Props{Class: "size-4 animate-spin"})
+						</span><span data-calendar-create-submit-label>{ submitLabel }</span>
+					}
+				</footer>
+			</form>
+		}
+	}
+}
+
+// calendarMeetingRow chooses the event's online meeting: none, or one of the
+// services it can use, which app.js lists again when the calendar changes.
+// Under the dropdown is what the calendar's own service shows, such as its
+// link.
+//
+// A room on one of the person's servers is only a link in the event's
+// location, so the row reads it from there; it works in any calendar.
+templ calendarMeetingRow(data CalendarCreateData) {
+	{{
+		meeting := CalendarTeamsData{State: data.TeamsState, SourceID: data.SourceID, JoinURL: data.MeetingJoinURL, EventID: data.EventID, Replaceable: data.TeamsReplaceDelete != "", Series: data.EditSeries}
+		for _, source := range data.Sources {
+			if source.ID == data.SourceID || len(data.Sources) == 1 {
+				meeting.Provider = source.Provider
+			}
+		}
+		service, hasOwn := calendarOwnMeetingService(meeting.Provider)
+		none, chosen := i18n.T(ctx, "calendar.create.no_online_meeting"), "none"
+		if hasOwn && meeting.State == "existing" {
+			chosen = service.ID
+		}
+		// The choices are the servers offered, by address, and the one the
+		// event already has a room on when that isn't one of them.
+		known, servers := calendarMeetingServers(ctx)
+		offersServers, room := len(servers) > 0, ""
+		if chosen == "none" && (hasOwn || offersServers) {
+			if room = calendar.JitsiLinkIn(ctx, data.Location); room != "" {
+				server, _ := calendar.MeetingServerOf(ctx, room)
+				if !slices.Contains(servers, server) {
+					servers = append(servers, server)
+				}
+				chosen = server.Address
+			}
+		}
+	}}
+	<div
+		data-calendar-meeting-row
+		data-calendar-meeting-servers={ templ.JSONString(known) }
+		hidden?={ !hasOwn && !offersServers }
+	>
+		@calendarDialogRow(icon.Video(icon.Props{Class: "size-4"}), "pt-2.5") {
+			<div data-calendar-meeting-choice hidden?={ hasOwn && meeting.fixedMeeting() }>
+				@label.Label(label.Props{For: "calendar-create-meeting", Class: "sr-only"}) {
+					{ i18n.T(ctx, "calendar.create.online_meeting") }
+				}
+				// The dropdown has no field name: the server reads what each
+				// service fills in, not the choice.
+				@selectcomp.Select(selectcomp.Props{DefaultValue: chosen, InputAttributes: templ.Attributes{"data-calendar-meeting-input": ""}}) {
+					@selectcomp.Trigger(selectcomp.TriggerProps{ID: "calendar-create-meeting"}) {
+						@selectcomp.Value() {
+							if chosen == "none" {
+								{ none }
+							} else if room == "" {
+								{ service.Name }
+							} else {
+								for _, server := range servers {
+									if server.Address == chosen {
+										{ server.Name }
+									}
+								}
+							}
+						}
+					}
+					@selectcomp.Content(selectcomp.ContentProps{Class: "mobile-sheet"}) {
+						@selectcomp.Item(selectcomp.ItemProps{Value: "none"}) {
+							{ none }
+						}
+						if hasOwn {
+							@selectcomp.Item(selectcomp.ItemProps{Value: service.ID, Disabled: chosen != service.ID}) {
+								{ service.Name }
+							}
+						}
+						for _, server := range servers {
+							@selectcomp.Item(selectcomp.ItemProps{Value: server.Address}) {
+								{ server.Name }
+							}
+						}
+					}
+				}
+				<div data-calendar-room-link hidden?={ room == "" } class="mt-2 flex min-w-0 items-center gap-2">
+					<a
+						data-calendar-room-url
+						if room != "" {
+							href={ templ.SafeURL(room) }
+						}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="min-w-0 break-all text-sm underline underline-offset-4"
+					>{ room }</a>
+					@button.Button(button.Props{Variant: button.VariantGhost, Size: button.SizeSm, Attributes: templ.Attributes{"data-on-click": onAction("copyCalendarRoomLink", actionElement)}}) {
+						{ i18n.T(ctx, "calendar.meet.copy_link") }
+					}
+				</div>
+			</div>
+			<div id="calendar-teams-options" data-calendar-teams-options data-calendar-teams-state={ data.TeamsState } data-calendar-teams-source={ data.SourceID } hx-get="/api/calendar/meeting-options" hx-trigger="calendar-teams-source-changed" hx-include="closest form" hx-vals={ calendarTeamsEventParams(data) } hx-params="source_id,event_id,edit_scope" hx-target="this" hx-swap="innerHTML" hx-sync="this:replace">
+				if data.TeamsState != "" && hasOwn {
+					@CalendarTeamsOption(meeting)
+				}
+			</div>
+		}
+	</div>
+}
+
+// calendarCreateDateTimeLine renders one "Starts"/"Ends" line. The time field
+// sits in a fixed-width slot so hiding it for all-day events lets the date grow.
+templ calendarCreateDateTimeLine(kind, text, date, clock string, allDay bool) {
+	<div class="flex min-w-0 items-center gap-2">
+		@label.Label(label.Props{For: "calendar-create-" + kind + "-date", Class: "w-11 shrink-0 font-normal text-muted-foreground"}) {
+			{ text }
+		}
+		<div class="min-w-0 flex-1">
+			@datepicker.DatePicker(datepicker.Props{ID: "calendar-create-" + kind + "-date", Name: kind + "_date", Value: calendarCreatePickerValue("2006-01-02", date)})
+		</div>
+		<div class="w-28 shrink-0 has-[[data-time-field-clock=12h]]:w-32" data-calendar-create-time hidden?={ allDay }>
+			@timefield.TimeField(timefield.Props{ID: "calendar-create-" + kind + "-time", Name: kind + "_time", Value: clock, Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "calendar.create.time_at", "label", text)}})
+		</div>
+	</div>
+}
+
+// calendarDialogRow lays a field group beside a muted leading icon, the way
+// calendar apps scan: when, repeat, where, which calendar, notes.
+templ calendarDialogRow(glyph templ.Component, iconClass string) {
+	<div class="grid grid-cols-[1rem_minmax(0,1fr)] gap-x-3 sm:gap-x-4">
+		<span class={ "flex justify-center text-muted-foreground", iconClass } aria-hidden="true">
+			@glyph
+		</span>
+		<div class="min-w-0">
+			{ children... }
+		</div>
+	</div>
+}
+
+templ calendarDialogNotice() {
+	<p class="flex items-start gap-2.5 rounded-md border border-border bg-muted/50 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground">
+		@icon.Info(icon.Props{Class: "mt-px size-3.5 shrink-0"})
+		<span>
+			{ children... }
+		</span>
+	</p>
+}
+
+// calendarSelect is one of the event dialog's dropdowns.
+templ calendarSelect(id, name, value string, choices []selectChoice) {
+	@selectcomp.Select(selectcomp.Props{Name: name, DefaultValue: value}) {
+		@selectcomp.Trigger(selectcomp.TriggerProps{ID: id}) {
+			@selectcomp.Value() {
+				{ selectChoiceLabel(choices, value) }
+			}
+		}
+		@selectcomp.Content(selectcomp.ContentProps{Class: "mobile-sheet"}) {
+			for _, choice := range choices {
+				@selectcomp.Item(selectcomp.ItemProps{Value: choice.Value, Disabled: choice.Disabled}) {
+					{ choice.Label }
+				}
+			}
+		}
+	}
+}

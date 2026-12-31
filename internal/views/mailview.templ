@@ -1,0 +1,1762 @@
+package views
+
+import (
+	"context"
+	"kuldeep/internal/i18n"
+	"fmt"
+	"html"
+	"io"
+	"strings"
+	"kuldeep/internal/mail/keywords"
+	"kuldeep/internal/mail/message"
+	"kuldeep/internal/models"
+
+	"kuldeep/components/button"
+	"kuldeep/components/checkbox"
+	"kuldeep/components/dialog"
+	"kuldeep/components/dropdownmenu"
+	"kuldeep/components/icon"
+	selectcomp "kuldeep/components/select"
+	"kuldeep/utils"
+	"kuldeep/components/tabs"
+	"kuldeep/components/tooltip"
+
+)
+
+func contactDisplay(c models.Contact) string {
+	if c.Name != "" {
+		return c.Name
+	}
+	return c.Email
+}
+
+templ MailViewAvatar(contact models.Contact, messageID string, class string, fallbackClass string) {
+	if strings.TrimSpace(contact.AvatarURL) != "" {
+		{{ dialogID := "mail-avatar-preview-" + messageID }}
+		<button { dialog.TriggerFor(dialogID)... }
+			class="group relative inline-flex shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/25 focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
+			aria-label={ i18n.T(ctx, "contacts.avatar.view") }
+			data-contact-avatar-preview-trigger
+			data-contact-avatar-preview-dialog={ dialogID }
+			data-contact-avatar-preview-alt={ i18n.T(ctx, "contacts.avatar.alt", "name", contactDisplay(contact)) }
+			data-contact-avatar-preview-src={ imageSrc(ContactAvatarRenderURL(contactAvatarPreviewURL(contact.AvatarURL))) }
+		>
+			@ContactAvatar(contact, class, fallbackClass)
+			<span class="pointer-events-none absolute inset-0 flex items-center justify-center rounded-full bg-ink/0 text-white opacity-0 transition group-hover:bg-ink/25 group-hover:opacity-100 group-focus-visible:bg-ink/25 group-focus-visible:opacity-100">
+				@icon.Search(icon.Props{Class: "size-4 drop-shadow"})
+			</span>
+		</button>
+		@ContactAvatarPreviewDialog(contact, dialogID)
+	} else {
+		@ContactAvatar(contact, class, fallbackClass)
+	}
+}
+
+func threadAwareAction(singleFn, threadFn string, email *models.Email) string {
+	if email.ThreadCount > 1 {
+		return onAction(threadFn, email.ID)
+	}
+	return onAction(singleFn, email.ID)
+}
+
+// mailViewRecipientLine writes "to Ana <ana@…> and 2 more", or with all,
+// every recipient that way. Names come with their addresses because a name
+// alone can mean nothing: GitHub sends to "owner/repo" and copies
+// "Subscribed". It is written here rather than in templ, which would put
+// spaces between the pieces.
+func mailViewRecipientLine(key string, contacts []models.Contact, all bool) templ.Component {
+	return templ.ComponentFunc(func(ctx context.Context, w io.Writer) error {
+		const mark = "\x00"
+		before, after, _ := strings.Cut(i18n.T(ctx, key, "name", mark), mark)
+		var b strings.Builder
+		word := func(text string) {
+			if text != "" {
+				b.WriteString(`<span class="mail-view-recipient-word">` + html.EscapeString(text) + `</span>`)
+			}
+		}
+		word(before)
+		for i, c := range contacts {
+			if i > 0 && !all {
+				b.WriteString(html.EscapeString(i18n.N(ctx, "mail.thread.more", len(contacts)-1)))
+				break
+			}
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(html.EscapeString(contactDisplay(c)))
+			if c.Name != "" && c.Email != "" && c.Name != c.Email {
+				b.WriteString(" &lt;" + html.EscapeString(c.Email) + "&gt;")
+			}
+		}
+		word(after)
+		_, err := io.WriteString(w, b.String())
+		return err
+	})
+}
+
+func threadAwareLabel(single, thread string, email *models.Email) string {
+	if email.ThreadCount > 1 {
+		return thread
+	}
+	return single
+}
+
+// threadOtherPartAttributes marks a message of a split conversation's other
+// part with its account, for the scripts: what is done to the whole
+// conversation, or to its row in the list, leaves it alone.
+func threadOtherPartAttributes(item *models.ThreadItem) templ.Attributes {
+	if !item.OtherPart {
+		return nil
+	}
+	return templ.Attributes{"data-thread-other-part": item.AccountID}
+}
+
+// mailViewReadAttributes makes the toolbar read toggle act on the whole thread. Each thread
+// message keeps its own toggle in its action row.
+func mailViewReadAttributes(email *models.Email, thread []models.ThreadItem) templ.Attributes {
+	read := fmt.Sprintf("%t", mailViewRead(email, thread))
+	if email.ThreadCount > 1 {
+		return templ.Attributes{"data-on-click": onAction("toggleThreadRead", email.ID), "data-read-thread": email.ID, "data-read-thread-id": email.ThreadID, "data-is-read": read}
+	}
+	return templ.Attributes{"data-on-click": onAction("toggleRead", email.ID), "data-read-email": email.ID, "data-is-read": read}
+}
+
+// mailViewRead reports whether the toolbar shows the message as read: for a thread, when
+// every message in it is read.
+func mailViewRead(email *models.Email, thread []models.ThreadItem) bool {
+	if email.ThreadCount <= 1 || len(thread) == 0 {
+		return email.IsRead
+	}
+	for _, item := range thread {
+		if !item.IsRead && !item.OtherPart {
+			return false
+		}
+	}
+	return true
+}
+
+// mailViewStarAttributes makes the toolbar star act on the whole thread, like the other
+// toolbar actions. Each thread message keeps its own star in its action row.
+func mailViewStarAttributes(email *models.Email) templ.Attributes {
+	if email.ThreadCount > 1 {
+		return templ.Attributes{"data-on-click": onAction("toggleThreadStar", email.ID), "data-star-thread": email.ID, "data-star-thread-id": email.ThreadID}
+	}
+	return templ.Attributes{"data-on-click": onAction("toggleStar", email.ID, email.FolderID), "data-star-email": email.ID}
+}
+
+// mailViewStarred reports whether the toolbar star is filled: for a thread, when any of
+// its messages is starred.
+func mailViewStarred(email *models.Email, thread []models.ThreadItem) bool {
+	if email.ThreadCount <= 1 || len(thread) == 0 {
+		return email.IsStarred
+	}
+	for _, item := range thread {
+		if item.IsStarred && !item.OtherPart {
+			return true
+		}
+	}
+	return false
+}
+
+// formatContacts writes contacts as an address list compose can read back,
+// with names quoted where they need to be (message.FormatAddress).
+func formatContacts(contacts []models.Contact) string {
+	parts := make([]string, 0, len(contacts))
+	for _, c := range contacts {
+		if part := message.FormatAddress(c.Name, c.Email); part != "" {
+			parts = append(parts, part)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+func shouldShowAttachment(att models.Attachment) bool {
+	return message.ShownAsAttachment(att.Filename, att.ContentType, att.Inline)
+}
+
+templ MailView(email *models.Email, thread []models.ThreadItem, settings map[string]string) {
+	<div id="mail-view" class="hidden lg:flex flex-1 flex-col min-w-0 bg-background surface-desk" data-mail-reader>
+		if email != nil {
+			@MailViewContent(email, thread, settings)
+		} else {
+			@MailViewEmpty()
+		}
+	</div>
+}
+
+// MailViewLoading draws the reader as a single message (see MailViewContent) with
+// placeholders where its details go. Keep it in step with showMailViewLoading in
+// app.js, which draws the same sheet with what the list row already knows.
+templ MailViewLoading() {
+	<div id="mail-view" class="hidden lg:flex flex-1 flex-col min-w-0 bg-background surface-desk" data-mail-reader>
+		<div class="mail-view-frame flex flex-col h-full" aria-busy="true" aria-label={ i18n.T(ctx, "mail.view.loading") }>
+			<div class="surface-paper rounded-md flex flex-col h-full overflow-hidden">
+				<div class="mail-view-message-header shrink-0">
+					<div class="mail-view-toolbar flex items-center justify-between px-6 py-2.5">
+						<div class="mail-view-actions flex items-center gap-1 min-w-0">
+							<button type="button" class="mobile-back-button h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-ink/5" data-on-click='["closeMobileMailView"]' aria-label={ i18n.T(ctx, "mail.view.back") }>
+								@icon.ArrowLeft(icon.Props{Class: "size-5"})
+							</button>
+							@mailViewLoadingToolbarButton() {
+								@icon.Trash2(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "shortcuts.delete"))
+							}
+							@mailViewLoadingToolbarButton() {
+								@icon.Archive(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "shortcuts.archive"))
+							}
+							@mailViewLoadingToolbarButton() {
+								@icon.FolderInput(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "mail.move.confirm"))
+							}
+							<div>
+								<button type="button" disabled tabindex="-1" data-mail-action="spam" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink opacity-25">
+									@icon.ShieldAlert(icon.Props{Class: "size-4"})
+									@mailViewActionLabel(i18n.T(ctx, "folder.spam"))
+								</button>
+							</div>
+							@mailViewLoadingToolbarButton() {
+								@icon.Star(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "mail.toolbar.star"))
+							}
+							@mailViewLoadingToolbarButton() {
+								@icon.Tag(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "mail.tags"))
+							}
+							@mailViewLoadingToolbarButton() {
+								@icon.Mail(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "mail.toolbar.unread"))
+							}
+						</div>
+						<div class="mail-view-meta flex items-center gap-2">
+							<span class="mail-view-date h-3 w-32 rounded bg-ink/5 animate-pulse"></span>
+						</div>
+					</div>
+					<div class="h-px bg-gradient-to-r from-transparent via-amber-900/10 to-transparent"></div>
+					<div class="mail-view-content mx-auto px-8 py-6">
+						<div class="mail-view-sender flex items-start gap-4">
+							<div class="mail-view-avatar size-11 rounded-full bg-gradient-to-b from-amber-700/40 to-amber-900/40 shrink-0 animate-pulse"></div>
+							<div class="mail-view-fields flex-1 min-w-0">
+								<div class="mail-view-fields flex items-center gap-2 flex-wrap min-h-6">
+									@mailViewFieldLabel("from", i18n.T(ctx, "js.mail.header.from"))
+									<span class="mail-view-field contents" data-mail-field="from">
+										<span class="h-4 w-40 rounded bg-ink/5 animate-pulse"></span>
+										<span class="mail-view-address h-3 w-48 rounded bg-ink/5 animate-pulse"></span>
+									</span>
+								</div>
+								@mailViewFieldLabel("to", i18n.T(ctx, "js.mail.header.to"))
+								<div class="mail-view-field mt-1.5" data-mail-field="to">
+									<div class="h-3 w-28 rounded bg-ink/5 animate-pulse"></div>
+								</div>
+								@mailViewFieldLabel("date", i18n.T(ctx, "js.mail.header.date"))
+								<div class="mail-view-field hidden" data-mail-field="date">
+									<div class="h-3 w-[12em] rounded bg-ink/5 animate-pulse"></div>
+								</div>
+							</div>
+						</div>
+						<div class="mail-view-subject-row flex items-start justify-between gap-4 mt-5">
+							@mailViewFieldLabel("subject", i18n.T(ctx, "js.mail.header.subject"))
+							<div class="mail-view-field w-2/3" data-mail-field="subject">
+								<div class="h-6 rounded bg-ink/5 animate-pulse"></div>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="flex-1 overflow-y-auto">
+					<div class="mail-view-content mx-auto px-8 py-6">
+						<div class="mb-3 flex justify-end lg:justify-between">
+							<div class="hidden lg:block h-7 w-48 shrink-0 rounded-lg bg-ink/[0.04] animate-pulse"></div>
+							<div class="h-7 w-32 rounded-md border border-ink/10 bg-ink/[0.04] animate-pulse"></div>
+						</div>
+						<div class="space-y-3 py-2">
+							<div class="h-4 w-full rounded bg-ink/5 animate-pulse"></div>
+							<div class="h-4 w-11/12 rounded bg-ink/5 animate-pulse"></div>
+							<div class="h-4 w-4/5 rounded bg-ink/5 animate-pulse"></div>
+							<div class="h-4 w-2/3 rounded bg-ink/5 animate-pulse"></div>
+						</div>
+					</div>
+				</div>
+				<div class="px-6 py-3 border-t border-ink/6">
+					<div class="mail-view-reply-actions flex items-center gap-2">
+						@mailViewLoadingReplyButton(i18n.T(ctx, "shortcuts.reply")) {
+							@icon.Reply(icon.Props{Class: "size-4"})
+						}
+						@mailViewLoadingReplyButton(i18n.T(ctx, "shortcuts.reply_all")) {
+							@icon.ReplyAll(icon.Props{Class: "size-4"})
+						}
+						@mailViewLoadingReplyButton(i18n.T(ctx, "shortcuts.forward")) {
+							@icon.Forward(icon.Props{Class: "size-4"})
+						}
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+}
+
+templ mailViewLoadingToolbarButton() {
+	<button type="button" disabled tabindex="-1" class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink opacity-25">
+		{ children... }
+	</button>
+}
+
+templ mailViewLoadingReplyButton(label string) {
+	<button type="button" disabled tabindex="-1" class="inline-flex flex-1 h-9 items-center justify-center rounded-md border border-ink/10 text-ink/35">
+		<span class="flex items-center gap-2 text-[13px]">
+			{ children... }
+			{ label }
+		</span>
+	</button>
+}
+
+templ MailViewContent(email *models.Email, thread []models.ThreadItem, settings map[string]string) {
+	{{ atBottom := attachmentPosition(settings) == "bottom" }}
+	<div class="mail-view-frame flex flex-col h-full" data-mail-view-folder={ email.FolderID } data-mail-view-email={ email.ID }>
+		@translationLanguageItems()
+		if len(thread) > 1 {
+			@MailViewThreadContent(email, thread, atBottom)
+		} else {
+			<div class="surface-paper rounded-md flex flex-col h-full overflow-hidden">
+				<div class="mail-view-message-header shrink-0">
+					@MailViewHeader(email, thread)
+					<div class="h-px bg-gradient-to-r from-transparent via-amber-900/10 to-transparent"></div>
+					<div class="mail-view-content mx-auto px-8 py-6" data-mail-view-header>
+						@MailViewSender(email)
+					</div>
+				</div>
+				<div class="flex-1 overflow-y-auto" data-mail-view-scroll>
+					<div class="mail-view-content mx-auto px-8 py-6">
+						if atBottom {
+							@mailViewAttachmentCount(email.ID, email.Attachments, false)
+						} else {
+							@mailViewAttachments(email.ID, email.Attachments, email.BodyCached, "mb-6", false)
+						}
+						@MailViewBody(email)
+						if atBottom {
+							@mailViewAttachments(email.ID, email.Attachments, email.BodyCached, "mt-6", true)
+						}
+					</div>
+					@mailViewScrollTopButton()
+				</div>
+				<div id={"mail-calendar-footer-"+email.ID} data-mail-calendar-footer class="max-h-[35dvh] shrink-0 overflow-y-auto" hx-get={"/api/mail/"+email.ID+"/calendar"} hx-trigger="load" hx-swap="innerHTML" hx-sync="this:replace"></div>
+				if email.IsDraft {
+					@MailViewDraftBar(email)
+				} else {
+					@MailViewReplyBar(email)
+				}
+			</div>
+		}
+	</div>
+}
+
+// MailViewThreadContent shows a thread as a stack of message sheets, each as wide
+// as a single message's sheet. The toolbar, subject and thread-wide controls stay
+// in their own sheet on top while the messages scroll beneath it.
+//
+// Only the open message's body is part of the page. Each collapsed message
+// keeps its body and body controls in a template that is filled in when it
+// opens, so a long conversation doesn't load every body, or lay out every
+// body's controls, before it can be read.
+templ MailViewThreadContent(email *models.Email, thread []models.ThreadItem, atBottom bool) {
+	<div class="mail-view-thread-frame flex flex-col h-full">
+		<div class="mail-view-thread-toolbar surface-paper rounded-md shrink-0">
+			@MailViewHeader(email, thread)
+			<div class="h-px bg-gradient-to-r from-transparent via-amber-900/10 to-transparent"></div>
+			<div class="mail-view-content mx-auto px-8 pt-4 pb-3">
+				<div class="mail-view-subject-row flex items-start justify-between gap-4 mb-1">
+					@mailViewFieldLabel("subject", i18n.T(ctx, "js.mail.header.subject"))
+					<h1 class="mail-view-field text-xl font-bold tracking-tight text-ink min-w-0" data-mail-field="subject" style="font-family: var(--font-serif)">{ i18n.Subject(ctx, email.Subject) }</h1>
+					@MailViewMobileLabels(email)
+				</div>
+				<div class="flex items-center gap-2">
+					@icon.MessagesSquare(icon.Props{Class: "size-3.5 text-muted-foreground"})
+					<span class="text-xs font-medium text-muted-foreground" data-thread-count>{ i18n.N(ctx, "mail.thread.count", len(thread)) }</span>
+					<span class="text-xs text-ink/20">|</span>
+					<button type="button" data-thread-expand-all class="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-ink transition-colors cursor-pointer">
+						@icon.ChevronsUpDown(icon.Props{Class: "size-3.5"})
+						<span data-thread-expand-all-label>{ i18n.T(ctx, "mail.thread.expand_all") }</span>
+					</button>
+				</div>
+			</div>
+		</div>
+		<div data-thread-list class="mail-view-thread-scroll flex-1 min-h-0 overflow-y-auto flex flex-col gap-2">
+			for _, item := range thread {
+				<div class="shrink-0" data-thread-slot>
+					<article class="mail-thread-card surface-paper rounded-md" data-thread-card={ item.ID } { threadOtherPartAttributes(&item)... }>
+						<div class="mail-view-content mx-auto px-8 py-6">
+							@MailViewThreadItemSender(email, &item)
+							@MailViewThreadItemMiniHeader(&item)
+							if atBottom {
+								@mailViewAttachmentCount(item.ID, item.Attachments, false)
+							} else {
+								@mailViewAttachments(item.ID, item.Attachments, item.BodyCached, "mt-5", false)
+							}
+							<details open?={ item.ID == email.ID } data-thread-details class="mt-4 group">
+								<summary class="flex items-center gap-3 cursor-pointer list-none marker:hidden text-xs text-muted-foreground transition-colors select-none">
+									<span class="flex items-center gap-1.5 hover:text-ink transition-colors">
+										@icon.ChevronsDown(icon.Props{Class: "size-3.5 transition-transform group-open:rotate-180"})
+										<span class="group-open:hidden">{ i18n.T(ctx, "mail.thread.show") }</span>
+										<span class="hidden group-open:inline">{ i18n.T(ctx, "mail.thread.hide") }</span>
+									</span>
+									<span class="group-open:hidden">
+										<span class="text-ink/20">|</span>
+										<button type="button" data-thread-show-exclusive class="ml-1 text-muted-foreground hover:text-ink transition-colors cursor-pointer">{ i18n.T(ctx, "mail.thread.show_only") }</button>
+									</span>
+									<span class="hidden group-open:inline">
+										<span class="text-ink/20">|</span>
+										<button type="button" data-thread-hide-others class="ml-1 text-muted-foreground hover:text-ink transition-colors cursor-pointer">{ i18n.T(ctx, "mail.thread.hide_others") }</button>
+									</span>
+								</summary>
+								<div class="thread-details-content mt-3">
+									if item.ID == email.ID {
+										@MailViewBodyByID(item.ID)
+									} else {
+										<template data-thread-body>
+											@MailViewBodyByID(item.ID)
+										</template>
+									}
+								</div>
+							</details>
+							if atBottom {
+								@mailViewAttachments(item.ID, item.Attachments, item.BodyCached, "mt-5", true)
+							}
+						</div>
+					</article>
+				</div>
+			}
+			@mailViewScrollTopButton()
+		</div>
+		<div id={"mail-calendar-footer-"+email.ID} data-mail-calendar-footer class="surface-paper rounded-md max-h-[35dvh] shrink-0 overflow-y-auto empty:hidden mt-2" hx-get={"/api/mail/"+email.ID+"/calendar"} hx-trigger="load" hx-swap="innerHTML" hx-sync="this:replace"></div>
+	</div>
+}
+
+// mailViewScrollTopButton sits at the bottom of a reader's scrolling pane, in
+// the padding between the message and the scrollbar, and shows once the pane
+// is scrolled down. It takes a single message back to its start, and a thread
+// to the start of the message being read, then the ones before it.
+templ mailViewScrollTopButton() {
+	<div class="mail-view-scroll-top" data-mail-view-scroll-top>
+		@tooltip.Tooltip() {
+			<span class="contents" { tooltip.Trigger(ctx)... }>
+				<button type="button" class="mail-view-scroll-top-button" aria-label={ i18n.T(ctx, "mail.view.back_to_top") } tabindex="-1" data-mail-view-scroll-top-button>
+					@icon.ArrowUp(icon.Props{Class: "size-4"})
+				</button>
+			</span>
+			@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideLeft, ShowArrow: true}) {
+				{ i18n.T(ctx, "mail.view.back_to_top") }
+			}
+		}
+	</div>
+}
+
+templ MailViewThreadItemSender(email *models.Email, item *models.ThreadItem) {
+	<div class="mail-view-thread-sender flex items-start gap-4" data-thread-selected?={ item.ID == email.ID }>
+		@MailViewAvatar(item.From, item.ID, "mail-view-avatar size-11 rounded-full text-sm font-bold shrink-0 shadow-[0_2px_6px_rgba(0,0,0,0.2)]", contactAvatarThreadFallback(item.ID == email.ID))
+		<div class="mail-view-fields flex-1 min-w-0">
+			<div class="mail-view-fields flex items-center gap-2 flex-wrap">
+				@mailViewFieldLabel("from", i18n.T(ctx, "js.mail.header.from"))
+				<span class="mail-view-field contents" data-mail-field="from">
+					<span class="font-semibold text-ink">{ item.From.Name }</span>
+					<span class="mail-view-address text-xs text-muted-foreground">&lt;{ item.From.Email }&gt;</span>
+					if item.ID == email.ID {
+						<span class="mail-view-current-marker order-last text-[10px] font-medium text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded shrink-0" data-chip>{ i18n.T(ctx, "mail.thread.current") }</span>
+					}
+				</span>
+				if item.FolderName != "" {
+					@mailViewFieldLabel("folder", i18n.T(ctx, "js.mail.header.folder"))
+					<span class="mail-view-field text-[10px] font-medium text-muted-foreground bg-ink/[0.04] px-1.5 py-0.5 rounded shrink-0" data-chip data-mail-field="folder">{ item.FolderName }</span>
+				}
+				if len(item.Labels) > 0 {
+					@mailViewFieldLabel("tags", i18n.T(ctx, "js.mail.header.tags"))
+					<span class="mail-view-field contents" data-mail-field="tags">
+						for _, label := range item.Labels {
+							<span class={ "text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0", label.Color }>{ label.Name }</span>
+						}
+					</span>
+				}
+			</div>
+			@mailViewRecipients(item.To, item.CC, item.BCC)
+			@mailViewFieldLabel("date", i18n.T(ctx, "js.mail.header.date"))
+			<div class="mail-view-field text-xs text-muted-foreground mt-0.5" data-mail-field="date">{ item.DateFull }</div>
+		</div>
+		@mailViewMessageMenu(item.ID, item.FolderID)
+	</div>
+}
+
+templ MailViewThreadItemMiniHeader(item *models.ThreadItem) {
+	<div class="mail-view-message-actions flex items-center gap-0.5 mt-2 -ml-1 max-lg:-mr-1 max-lg:ml-0 max-lg:justify-end">
+		@messageActionTooltip() {
+			<span class="contents" { tooltip.Trigger(ctx)... }>
+				@button.Button(button.Props{
+					Variant:    button.VariantGhost,
+					Size:       button.SizeIcon,
+					Class:      mailDeleteActionClass("h-7 w-7", "text-icon hover:text-ink hover:bg-ink/5", mailThreadItemIsTrash(item)),
+					Attributes: templ.Attributes{"data-on-click": onAction("deleteMessage", item.ID)},
+				}) {
+					@icon.Trash2(icon.Props{Class: "size-3.5"})
+				}
+			</span>
+			@lazyContent() {
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					if mailThreadItemIsTrash(item) {
+						{ i18n.T(ctx, "mail.actions.delete_permanently") }
+					} else {
+						{ i18n.T(ctx, "shortcuts.delete") }
+					}
+				}
+			}
+		}
+		@messageActionTooltip() {
+			<span class="contents" { tooltip.Trigger(ctx)... }>
+				@button.Button(button.Props{
+					Variant:    button.VariantGhost,
+					Size:       button.SizeIcon,
+					Class:      "h-7 w-7",
+					Attributes: templ.Attributes{"data-on-click": onAction("toggleStar", item.ID, item.FolderID), "data-star-email": item.ID},
+				}) {
+					if item.IsStarred {
+						@icon.Star(icon.Props{Class: "size-3.5 text-amber-500 fill-amber-500 drop-shadow-[0_1px_1px_rgba(180,120,0,0.3)]"})
+					} else {
+						@icon.Star(icon.Props{Class: "size-3.5 text-icon"})
+					}
+				}
+			</span>
+			@lazyContent() {
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					{ i18n.T(ctx, "shortcuts.star") }
+				}
+			}
+		}
+		@messageActionTooltip() {
+			<span class="contents" { tooltip.Trigger(ctx)... }>
+				@button.Button(button.Props{
+					Variant:    button.VariantGhost,
+					Size:       button.SizeIcon,
+					Class:      "h-7 w-7 text-icon hover:text-ink hover:bg-ink/5",
+					Attributes: templ.Attributes{"data-on-click": onAction("toggleRead", item.ID), "data-read-email": item.ID, "data-is-read": fmt.Sprintf("%t", item.IsRead)},
+				}) {
+					if item.IsRead {
+						@icon.Mail(icon.Props{Class: "size-3.5"})
+					} else {
+						@icon.MailOpen(icon.Props{Class: "size-3.5"})
+					}
+				}
+			</span>
+			@lazyContent() {
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					if item.IsRead {
+						{ i18n.T(ctx, "mail.actions.mark_unread") }
+					} else {
+						{ i18n.T(ctx, "mail.actions.mark_read") }
+					}
+				}
+			}
+		}
+		@MailViewThreadItemQuickReply(item)
+	</div>
+}
+
+// Reply and forward stay reachable while a thread message is collapsed.
+templ MailViewThreadItemQuickReply(item *models.ThreadItem) {
+	if item.IsDraft {
+		// A draft in a thread is picked up again here, like a draft opened on
+		// its own.
+		<div class="mail-view-thread-quick-reply ml-auto flex items-center gap-1 max-lg:ml-0" data-thread-draft-actions>
+			@mailViewThreadDraftButton(onAction("continueEditingDraft", item.ID), i18n.T(ctx, "mail.draft.continue"), "hover:text-ink hover:border-ink/20") {
+				@icon.Pencil(icon.Props{Class: "size-3.5"})
+			}
+			@mailViewThreadDraftButton(onAction("discardReadPaneDraft", item.ID), i18n.T(ctx, "mail.draft.discard"), "hover:text-destructive hover:border-destructive/20") {
+				@icon.Trash2(icon.Props{Class: "size-3.5"})
+			}
+		</div>
+	} else {
+		@mailViewThreadReplyButtons(item)
+	}
+}
+
+templ mailViewThreadReplyButtons(item *models.ThreadItem) {
+	<div class="mail-view-thread-quick-reply ml-auto flex items-center gap-1 max-lg:ml-0" data-thread-reply-data data-email-id={ item.ID } data-message-id={ item.InternetMessageID } data-account-id={ item.AccountID }>
+		@mailViewThreadQuickReplyButton("reply", i18n.T(ctx, "shortcuts.reply")) {
+			@icon.Reply(icon.Props{Class: "size-3.5"})
+		}
+		@mailViewThreadQuickReplyButton("reply-all", i18n.T(ctx, "shortcuts.reply_all")) {
+			@icon.ReplyAll(icon.Props{Class: "size-3.5"})
+		}
+		@mailViewThreadQuickReplyButton("forward", i18n.T(ctx, "shortcuts.forward")) {
+			@icon.Forward(icon.Props{Class: "size-3.5"})
+		}
+	</div>
+}
+
+templ mailViewThreadDraftButton(action string, label string, hover string) {
+	@button.Button(button.Props{
+		Variant:    button.VariantOutline,
+		Class:      "h-7 px-2 max-lg:w-7 max-lg:px-0 border-ink/10 text-muted-foreground " + hover,
+		Attributes: templ.Attributes{"data-on-click": action, "aria-label": label, "title": label},
+	}) {
+		<span class="flex items-center gap-1.5 text-xs">
+			{ children... }
+			<span class="mail-view-thread-quick-reply-label max-lg:hidden">{ label }</span>
+		</span>
+	}
+}
+
+templ mailViewThreadQuickReplyButton(mode string, label string) {
+	@button.Button(button.Props{
+		Variant:    button.VariantOutline,
+		Class:      "h-7 px-2 max-lg:w-7 max-lg:px-0 border-ink/10 text-muted-foreground hover:text-ink hover:border-ink/20",
+		Attributes: templ.Attributes{"data-on-click": onAction("handleReply", actionElement, mode), "aria-label": label, "title": label},
+	}) {
+		<span class="flex items-center gap-1.5 text-xs">
+			{ children... }
+			<span class="mail-view-thread-quick-reply-label max-lg:hidden">{ label }</span>
+		</span>
+	}
+}
+
+templ EmailBodyStyleTabs(emailID string, global bool, listHeight string, triggerHeight string) {
+	@tabs.Tabs(tabs.Props{DefaultValue: "dark", Class: "gap-0 shrink-0", Attributes: templ.Attributes{"data-email-body-style-toggle": emailID, "data-force-email-scheme": emailID, "aria-label": i18n.T(ctx, "mail.body_style.change")}}) {
+		@tabs.List(tabs.ListProps{Class: "bg-card p-0.5 " + listHeight}) {
+			@tabs.Trigger(tabs.TriggerProps{Class: "gap-1 px-1.5 py-0 text-[11px] " + triggerHeight, Value: "dark", Attributes: templ.Attributes{"data-email-body-mode-button": "dark", "data-email-body-mode-global": global, "aria-label": i18n.T(ctx, "mail.body_style.dark_label")}}) {
+				@icon.Moon(icon.Props{Class: "size-3"})
+				{ i18n.T(ctx, "mail.body_style.dark") }
+			}
+			@tabs.Trigger(tabs.TriggerProps{Class: "gap-1 px-1.5 py-0 text-[11px] " + triggerHeight, Value: "light", Attributes: templ.Attributes{"data-email-body-mode-button": "light", "data-email-body-mode-global": global, "aria-label": i18n.T(ctx, "mail.body_style.light_label")}}) {
+				@icon.Sun(icon.Props{Class: "size-3"})
+				{ i18n.T(ctx, "mail.body_style.light") }
+			}
+			@tabs.Trigger(tabs.TriggerProps{Class: "gap-1 px-1.5 py-0 text-[11px] " + triggerHeight, Value: "original", Attributes: templ.Attributes{"data-email-body-mode-button": "original", "data-email-body-mode-global": global, "aria-label": i18n.T(ctx, "mail.body_style.original_label")}}) {
+				@icon.FileText(icon.Props{Class: "size-3"})
+				{ i18n.T(ctx, "mail.body_style.original") }
+			}
+			@tabs.Trigger(tabs.TriggerProps{Class: "gap-1 px-1.5 py-0 text-[11px] " + triggerHeight, Value: "text", Attributes: templ.Attributes{"data-email-body-mode-button": "text", "data-email-body-mode-global": global, "aria-label": i18n.T(ctx, "mail.body_style.text_label")}}) {
+				@icon.TextAlignStart(icon.Props{Class: "size-3"})
+				{ i18n.T(ctx, "mail.body_style.text") }
+			}
+		}
+		@tabs.Content(tabs.ContentProps{Value: "dark", Class: "sr-only"}) {}
+		@tabs.Content(tabs.ContentProps{Value: "light", Class: "sr-only"}) {}
+		@tabs.Content(tabs.ContentProps{Value: "original", Class: "sr-only"}) {}
+		@tabs.Content(tabs.ContentProps{Value: "text", Class: "sr-only"}) {}
+	}
+}
+
+// EmailBodyStyleCycleButton steps the message body through its four styles. Small
+// screens show it above the body, in mailViewBodyTools.
+templ EmailBodyStyleCycleButton(emailID string) {
+	@button.Button(button.Props{
+		Variant: button.VariantGhost,
+		Size:    button.SizeIcon,
+		Class:   "email-body-mode-cycle h-7 w-7 text-icon hover:text-ink hover:bg-ink/5",
+		Attributes: templ.Attributes{
+			"data-on-click": onAction("toggleEmailBodySchemeById", emailID),
+			"data-email-body-mode-cycle": emailID,
+			"data-email-body-mode":       "dark",
+			"aria-label":                 i18n.T(ctx, "mail.body_style.change"),
+		},
+	}) {
+		<span class="contents" data-email-body-mode-icon="dark">
+			@icon.Moon(icon.Props{Class: "size-3.5"})
+		</span>
+		<span class="contents" data-email-body-mode-icon="light">
+			@icon.Sun(icon.Props{Class: "size-3.5"})
+		</span>
+		<span class="contents" data-email-body-mode-icon="original">
+			@icon.FileText(icon.Props{Class: "size-3.5"})
+		</span>
+		<span class="contents" data-email-body-mode-icon="text">
+			@icon.TextAlignStart(icon.Props{Class: "size-3.5"})
+		</span>
+	}
+}
+
+// translationLanguageItems are the translation menus' languages, sent once
+// for the whole reader rather than in two menus per message, which made a
+// conversation's page several times larger. app.js copies them into a menu
+// the first time it is about to open (fillTranslationLanguageMenu).
+templ translationLanguageItems() {
+	<template data-translation-language-items>
+		for _, language := range translationLanguageOptions(ctx) {
+			@dropdownmenu.Item(dropdownmenu.ItemProps{
+				Class: "email-translation-language-item text-xs group relative justify-start pr-8 font-light outline-none transition-colors duration-150",
+				Attributes: templ.Attributes{
+					"data-translation-language":          language.Value,
+					"data-translation-language-selected": "false",
+				},
+			}) {
+				<span>{ language.Label }</span>
+			}
+		}
+	</template>
+}
+
+// EmailTranslateIconButton is the small-screen version of the translation control: an icon
+// that translates the message or shows the original again, and a menu of languages. It
+// shares the desktop control's behavior and its colors while a translation is shown.
+// It isn't there for people whose policies don't let them translate.
+templ EmailTranslateIconButton(emailID string) {
+	if TranslationAllowed(ctx) {
+		<div data-translate-email-icon-shell={ emailID } data-translated="false" class="inline-flex [&.hidden]:hidden h-7 overflow-hidden rounded-md text-icon transition-colors data-[translated=true]:bg-copper/10 data-[translated=true]:text-copper">
+			<button type="button" data-translate-email-icon={ emailID } data-translated="false" aria-pressed="false" aria-label={ i18n.T(ctx, "mail.translate.button") } class="inline-flex h-full items-center pl-1.5 pr-0.5 transition-colors hover:text-ink">
+				@icon.Languages(icon.Props{Class: "size-3.5"})
+			</button>
+			<div class="contents">
+				@dropdownmenu.DropdownMenu() {
+					<button { dropdownmenu.Trigger(ctx)... } class="email-translation-language-trigger inline-flex h-full w-5 items-center justify-center pr-0.5 transition-colors hover:text-ink" aria-label={ i18n.T(ctx, "mail.translate.choose") }>
+						@icon.ChevronDown(icon.Props{Class: "size-3"})
+					</button>
+					@dropdownmenu.Content(dropdownmenu.ContentProps{
+						Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd,
+						Class:     "mobile-sheet email-translation-language-menu w-40 normal-case tracking-normal",
+						Attributes: templ.Attributes{"data-translation-language-menu": emailID},
+					}) {
+						@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "text-xs text-muted-foreground"}) { { i18n.T(ctx, "mail.translate.to") } }
+					}
+				}
+			</div>
+		</div>
+	}
+}
+
+templ MailViewHeader(email *models.Email, thread []models.ThreadItem) {
+	<div class="mail-view-toolbar flex items-center justify-between px-6 py-2.5">
+		<div class="mail-view-actions flex items-center gap-1 min-w-0">
+			<button type="button" class="mobile-back-button h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-ink/5" data-on-click='["closeMobileMailView"]' aria-label={ i18n.T(ctx, "mail.view.back") }>
+				@icon.ArrowLeft(icon.Props{Class: "size-5"})
+			</button>
+			@tooltip.Tooltip() {
+				<span class="contents" { tooltip.Trigger(ctx)... }>
+					@button.Button(button.Props{
+						Variant:    button.VariantGhost,
+						Size:       button.SizeIcon,
+						Class:      mailDeleteActionClass("h-8 w-8", "text-icon hover:text-ink hover:bg-ink/5", mailEmailIsTrash(email)),
+						Attributes: templ.Attributes{"data-on-click": threadAwareAction("deleteMessage", "deleteThread", email)},
+					}) {
+						@icon.Trash2(icon.Props{Class: "size-4"})
+						@mailViewActionLabel(i18n.T(ctx, "shortcuts.delete"))
+					}
+				</span>
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					if mailEmailIsTrash(email) {
+						{ threadAwareLabel(i18n.T(ctx, "mail.actions.delete_permanently"), i18n.T(ctx, "mail.thread.delete_permanently"), email) }
+					} else {
+						{ threadAwareLabel(i18n.T(ctx, "shortcuts.delete"), i18n.T(ctx, "mail.thread.delete"), email) }
+					}
+				}
+				}
+			@tooltip.Tooltip() {
+				<span class="contents" { tooltip.Trigger(ctx)... }>
+					if mailEmailIsArchived(email) {
+						@button.Button(button.Props{
+							Variant:    button.VariantGhost,
+							Size:       button.SizeIcon,
+							Class:      "h-8 w-8 text-icon hover:text-ink hover:bg-ink/5",
+							Attributes: templ.Attributes{"data-on-click": onAction("unarchiveThread", email.ID)},
+						}) {
+							@icon.ArchiveRestore(icon.Props{Class: "size-4"})
+							@mailViewActionLabel(i18n.T(ctx, "folder.inbox"))
+						}
+					} else {
+						@button.Button(button.Props{
+							Variant:    button.VariantGhost,
+							Size:       button.SizeIcon,
+							Class:      "h-8 w-8 text-icon hover:text-ink hover:bg-ink/5",
+							Attributes: templ.Attributes{"data-on-click": onAction("archiveThread", email.ID, actionElement, email.ThreadCount > 1), "data-mail-archive-account": email.AccountID},
+						}) {
+							@icon.Archive(icon.Props{Class: "size-4"})
+							@mailViewActionLabel(i18n.T(ctx, "shortcuts.archive"))
+						}
+					}
+				</span>
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					if mailEmailIsArchived(email) {
+						{ threadAwareLabel(i18n.T(ctx, "mail.actions.move_to_inbox"), i18n.T(ctx, "mail.thread.move_to_inbox"), email) }
+					} else {
+						<span data-mail-archive-tooltip>{ threadAwareLabel(i18n.T(ctx, "shortcuts.archive"), i18n.T(ctx, "mail.thread.archive"), email) }</span>
+					}
+				}
+			}
+			@mailViewToolbarButton(onAction("openMoveDialog", email.ID, email.ThreadCount > 1), threadAwareLabel(i18n.T(ctx, "mail.actions.move"), i18n.T(ctx, "mail.thread.move"), email)) {
+				@icon.FolderInput(icon.Props{Class: "size-4"})
+				@mailViewActionLabel(i18n.T(ctx, "mail.move.confirm"))
+			}
+				@tooltip.Tooltip() {
+					<span class="contents" { tooltip.Trigger(ctx)... }>
+						if mailEmailIsSpam(email) {
+							@button.Button(button.Props{
+								Variant:    button.VariantGhost,
+								Size:       button.SizeIcon,
+								Class:      "h-8 w-8 border border-amber-500/35 bg-amber-500/12 text-amber-700 shadow-[0_1px_2px_rgba(0,0,0,0.04)] hover:bg-amber-500/20 hover:text-amber-800 dark:border-amber-300/20 dark:bg-amber-300/10 dark:text-amber-300 dark:hover:text-amber-200",
+								Attributes: templ.Attributes{"data-on-click": threadAwareAction("markNotSpam", "markThreadNotSpam", email), "data-mail-action": "spam"},
+							}) {
+								@icon.ShieldCheck(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "mail.toolbar.not_spam"))
+							}
+						} else {
+							@button.Button(button.Props{
+								Variant:    button.VariantGhost,
+								Size:       button.SizeIcon,
+								Class:      "h-8 w-8 text-icon hover:text-ink hover:bg-ink/5",
+								Attributes: templ.Attributes{"data-on-click": threadAwareAction("markSpam", "markThreadSpam", email), "data-mail-action": "spam"},
+							}) {
+								@icon.ShieldAlert(icon.Props{Class: "size-4"})
+								@mailViewActionLabel(i18n.T(ctx, "folder.spam"))
+							}
+						}
+					</span>
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					if mailEmailIsSpam(email) {
+						{ threadAwareLabel(i18n.T(ctx, "mail.actions.not_spam"), i18n.T(ctx, "mail.thread.not_spam"), email) }
+					} else {
+						{ threadAwareLabel(i18n.T(ctx, "mail.actions.report_spam"), i18n.T(ctx, "mail.thread.spam"), email) }
+					}
+				}
+			}
+			@tooltip.Tooltip() {
+				<span class="contents" { tooltip.Trigger(ctx)... }>
+					@button.Button(button.Props{
+						Variant:    button.VariantGhost,
+						Size:       button.SizeIcon,
+						Class:      "h-8 w-8",
+						Attributes: mailViewStarAttributes(email),
+					}) {
+						if mailViewStarred(email, thread) {
+							@icon.Star(icon.Props{Class: "size-4 text-amber-500 fill-amber-500 drop-shadow-[0_1px_1px_rgba(180,120,0,0.3)]"})
+						} else {
+							@icon.Star(icon.Props{Class: "size-4 text-icon"})
+						}
+						@mailViewActionLabel(i18n.T(ctx, "mail.toolbar.star"))
+					}
+				</span>
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					{ threadAwareLabel(i18n.T(ctx, "shortcuts.star"), i18n.T(ctx, "mail.thread.star"), email) }
+				}
+			}
+			@mailViewToolbarButton(onAction("openMessageLabels", email.ID, email.ThreadCount > 1), threadAwareLabel(i18n.T(ctx, "mail.actions.labels"), i18n.T(ctx, "mail.thread.labels"), email)) {
+				@icon.Tag(icon.Props{Class: "size-4"})
+				@mailViewActionLabel(i18n.T(ctx, "mail.tags"))
+			}
+			@tooltip.Tooltip() {
+				<span class="contents" { tooltip.Trigger(ctx)... }>
+					@button.Button(button.Props{
+						Variant:    button.VariantGhost,
+						Size:       button.SizeIcon,
+						Class:      "h-8 w-8 text-icon hover:text-ink hover:bg-ink/5",
+						Attributes: mailViewReadAttributes(email, thread),
+					}) {
+						if mailViewRead(email, thread) {
+							@icon.Mail(icon.Props{Class: "size-4"})
+						} else {
+							@icon.MailOpen(icon.Props{Class: "size-4"})
+						}
+						<span class="mail-view-action-label sr-only" data-when-read="true">{ i18n.T(ctx, "mail.toolbar.unread") }</span>
+						<span class="mail-view-action-label sr-only" data-when-read="false">{ i18n.T(ctx, "mail.toolbar.read") }</span>
+					}
+				</span>
+				@tooltip.Content(tooltip.ContentProps{
+					Side:      tooltip.SideBottom,
+					ShowArrow: true,
+				}) {
+					if mailViewRead(email, thread) {
+						{ threadAwareLabel(i18n.T(ctx, "mail.actions.mark_unread"), i18n.T(ctx, "mail.thread.mark_unread"), email) }
+					} else {
+						{ threadAwareLabel(i18n.T(ctx, "mail.actions.mark_read"), i18n.T(ctx, "mail.thread.mark_read"), email) }
+					}
+				}
+			}
+		</div>
+		<div class="mail-view-meta flex items-center gap-2">
+			@MailFlagColorMark(email.FlagColor, true)
+			if len(email.Labels) > 0 {
+				for _, label := range email.Labels {
+					<span class={ "inline-flex items-center gap-1 text-[11px] pl-2 pr-1 py-0.5 rounded font-medium shadow-[0_1px_2px_rgba(0,0,0,0.06)]", label.Color }>
+						{ label.Name }
+						<button
+							type="button"
+							class="inline-flex size-4 items-center justify-center rounded text-current/60 transition-colors hover:bg-background/60 hover:text-current focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+							aria-label={ i18n.T(ctx, "mail.labels.remove", "label", label.Name) }
+							{ templ.Attributes{"data-on-click": onAction("removeLabelMessage", email.ID, label.Name, email.ThreadCount > 1)}... }
+						>
+							@icon.X(icon.Props{Class: "size-3"})
+						</button>
+					</span>
+				}
+			}
+			<span class="mail-view-date text-xs text-muted-foreground tabular-nums">{ email.DateFull }</span>
+		</div>
+	</div>
+}
+
+// mailViewActionLabel is a toolbar button's short name. Express shows it under
+// the icon on desktops; elsewhere only screen readers get it. The read button
+// has two, and its data-is-read picks one (see input.css).
+templ mailViewActionLabel(text string) {
+	<span class="mail-view-action-label sr-only">{ text }</span>
+}
+
+// mailViewToolbarButton is one of the reader toolbar's plain icon buttons,
+// with its name in a tooltip.
+templ mailViewToolbarButton(action string, label string) {
+	@tooltip.Tooltip() {
+		<span class="contents" { tooltip.Trigger(ctx)... }>
+			@button.Button(button.Props{
+				Variant:    button.VariantGhost,
+				Size:       button.SizeIcon,
+				Class:      "h-8 w-8 text-icon hover:text-ink hover:bg-ink/5",
+				Attributes: templ.Attributes{"data-on-click": action, "aria-label": label},
+			}) {
+				{ children... }
+			}
+		</span>
+		@tooltip.Content(tooltip.ContentProps{
+			Side:      tooltip.SideBottom,
+			ShowArrow: true,
+		}) {
+			{ label }
+		}
+	}
+}
+
+templ MailViewSender(email *models.Email) {
+	<div class="mail-view-sender flex items-start gap-4">
+		@MailViewAvatar(email.From, email.ID, "mail-view-avatar size-11 rounded-full text-sm font-bold shrink-0 shadow-[0_2px_6px_rgba(0,0,0,0.2)]", "bg-gradient-to-b from-amber-700/70 to-amber-900/70 text-amber-100")
+		<div class="mail-view-fields flex-1 min-w-0">
+			<div class="mail-view-fields flex items-center gap-2 flex-wrap">
+				@mailViewFieldLabel("from", i18n.T(ctx, "js.mail.header.from"))
+				<span class="mail-view-field contents" data-mail-field="from">
+					<span class="font-semibold text-ink">{ email.From.Name }</span>
+					<span class="mail-view-address text-xs text-muted-foreground">&lt;{ email.From.Email }&gt;</span>
+				</span>
+			</div>
+			@mailViewRecipients(email.To, email.CC, email.BCC)
+			@mailViewFieldLabel("date", i18n.T(ctx, "js.mail.header.date"))
+			<div class="mail-view-field mail-view-mobile-date text-xs text-muted-foreground mt-0.5 tabular-nums" data-mail-field="date">{ email.DateFull }</div>
+		</div>
+		@mailViewMessageMenu(email.ID, email.FolderID)
+	</div>
+	<div class="mail-view-subject-row flex items-start justify-between gap-4 mt-5">
+		@mailViewFieldLabel("subject", i18n.T(ctx, "js.mail.header.subject"))
+		<h1 class="mail-view-field text-xl font-bold tracking-tight text-ink min-w-0" data-mail-field="subject" style="font-family: var(--font-serif)">{ i18n.Subject(ctx, email.Subject) }</h1>
+		@MailViewMobileLabels(email)
+	</div>
+}
+
+// mailViewFieldLabel names a line of a message's header, such as "From:".
+// Express shows the names, as classic mail programs did; in the other styles
+// each line speaks for itself. field is the data-mail-field of the line it
+// names, which is what puts the two side by side (Message header, in
+// express.css).
+templ mailViewFieldLabel(field, label string) {
+	<span class="mail-view-field-label hidden" data-mail-field={ field }>{ label }</span>
+}
+
+// mailViewRecipients gives To, Cc and Bcc a row each.
+templ mailViewRecipients(to, cc, bcc []models.Contact) {
+	@mailViewRecipientRow("to", i18n.T(ctx, "js.mail.header.to"), "mail.thread.to", to)
+	@mailViewRecipientRow("cc", i18n.T(ctx, "js.mail.header.cc"), "mail.thread.cc", cc)
+	@mailViewRecipientRow("bcc", i18n.T(ctx, "js.mail.header.bcc"), "mail.thread.bcc", bcc)
+}
+
+// mailViewRecipientRow shows the first recipient and counts the rest. Only
+// when there is a rest does it open, in place, to show them all. key is the
+// line's text with the recipients in it, "to {name}"; label is the name
+// Express gives the line instead.
+templ mailViewRecipientRow(field, label, key string, contacts []models.Contact) {
+	if len(contacts) > 0 {
+		@mailViewFieldLabel(field, label)
+	}
+	if len(contacts) > 1 {
+		<details class="mail-view-field group/recipients mt-0.5 text-xs text-muted-foreground" data-mail-field={ field } data-mail-view-recipients>
+			<summary class="w-fit max-w-full cursor-pointer list-none rounded-sm transition-colors select-none hover:text-ink focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+				<span class="group-open/recipients:hidden">
+					@mailViewRecipientLine(key, contacts, false)
+				</span>
+				<span class="hidden group-open/recipients:inline">
+					@mailViewRecipientLine(key, contacts, true)
+				</span>
+				@icon.ChevronDown(icon.Props{Class: "ml-0.5 inline-block size-3 align-[-0.125em] transition-transform group-open/recipients:rotate-180"})
+			</summary>
+		</details>
+	} else if len(contacts) == 1 {
+		<div class="mail-view-field mt-0.5 text-xs text-muted-foreground" data-mail-field={ field }>
+			@mailViewRecipientLine(key, contacts, false)
+		</div>
+	}
+}
+
+// mailViewMessageMenu holds one message's actions, beside its sender. In a
+// thread each message has its own, so Tags and Move act on that message,
+// never the whole thread; the mail list's menu does those for a thread.
+templ mailViewMessageMenu(emailID string, folderID string) {
+	<div class="contents" data-lazy-scope data-mail-message-scope={ emailID }>
+		@dropdownmenu.DropdownMenu() {
+			<button { dropdownmenu.Trigger(ctx)... } class="shrink-0 size-7 rounded flex items-center justify-center text-icon hover:text-ink hover:bg-ink/5 transition-colors mt-0.5" aria-label={ i18n.T(ctx, "mail.actions.more_label") } data-mail-message-menu>
+				@icon.EllipsisVertical(icon.Props{Class: "size-3.5"})
+			</button>
+			@lazyContent() {
+				@dropdownmenu.Content(dropdownmenu.ContentProps{Class: "mobile-sheet", Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd}) {
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Attributes: templ.Attributes{"data-on-click": onAction("openMessageLabels", emailID, false, folderID)}}) {
+						<span class="flex items-center gap-2">
+							@icon.Tag(icon.Props{Class: "size-4"})
+							{ i18n.T(ctx, "mail.actions.labels") }
+						</span>
+					}
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Attributes: templ.Attributes{"data-on-click": onAction("openMoveDialog", emailID, false)}}) {
+						<span class="flex items-center gap-2">
+							@icon.FolderInput(icon.Props{Class: "size-4"})
+							{ i18n.T(ctx, "mail.actions.move") }
+						</span>
+					}
+					@dropdownmenu.Separator()
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Href: "/api/messages/" + emailID + "/source?download=1"}) {
+						<span class="flex items-center gap-2">
+							@icon.Download(icon.Props{Class: "size-4"})
+							{ i18n.T(ctx, "mail.actions.download") }
+						</span>
+					}
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Attributes: templ.Attributes{"data-on-click": onAction("openMessageSource", emailID)}}) {
+						<span class="flex items-center gap-2">
+							@icon.FileCode(icon.Props{Class: "size-4"})
+							{ i18n.T(ctx, "mail.actions.source") }
+						</span>
+					}
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Attributes: templ.Attributes{"data-on-click": onAction("printEmail", emailID)}}) {
+						<span class="flex items-center gap-2">
+							@icon.Printer(icon.Props{Class: "size-4"})
+							{ i18n.T(ctx, "mail.actions.print") }
+						</span>
+					}
+					@dropdownmenu.Item() {
+						<span class="flex items-center gap-2" data-refetch-email={ emailID }>
+							@icon.RefreshCw(icon.Props{Class: "size-4"})
+							{ i18n.T(ctx, "mail.actions.refetch") }
+						</span>
+					}
+					// Shown while the message's remote content shows without
+					// asking, which its body reports (remoteContentShown in app.js).
+					@dropdownmenu.Item(dropdownmenu.ItemProps{Attributes: templ.Attributes{"data-block-remote-sender": emailID, "hidden": true}}) {
+						<span class="flex items-center gap-2">
+							@icon.ImageOff(icon.Props{Class: "size-4"})
+							{ i18n.T(ctx, "mail.remote.block_sender") }
+						</span>
+					}
+				}
+			}
+		}
+	</div>
+}
+
+// lazyContent keeps a menu's or tooltip's content out of the page until the
+// pointer or focus first reaches the [data-lazy-scope] around it and its
+// trigger (setupLazyContent in app.js). A long conversation repeats a menu
+// and three tooltips on every message: kept in a template, they cost htmx
+// and the component scripts nothing while it opens.
+templ lazyContent() {
+	<template data-lazy-content>
+		{ children... }
+	</template>
+}
+
+// messageActionTooltip is the tooltip of a message's small action buttons,
+// built only once the pointer or focus reaches it (lazyContent).
+templ messageActionTooltip() {
+	<span class="contents" data-lazy-scope>
+		@tooltip.Tooltip() {
+			{ children... }
+		}
+	</span>
+}
+
+// mailViewAttachments lists a message's files. Some providers name them only
+// with the body, so a message opened for the first time asks for them once its
+// body is on the page.
+templ mailViewAttachments(id string, attachments []models.Attachment, bodyCached bool, margin string, countAtTop bool) {
+	<div
+		class={ "space-y-2 empty:hidden", margin }
+		data-mail-attachments={ id }
+		if !bodyCached {
+			hx-get={ "/email/" + id + "/attachments" }
+			if countAtTop {
+				hx-vals={ `{"count":"1"}` }
+			}
+			hx-trigger="kuldeep:body-measured from:closest .mail-view-content once"
+			hx-swap="innerHTML"
+		}
+	>
+		@MailViewAttachmentList(attachments)
+	</div>
+}
+
+// MailViewAttachmentRefresh fills in the files that arrived with the body.
+templ MailViewAttachmentRefresh(id string, attachments []models.Attachment, countAtTop bool) {
+	@MailViewAttachmentList(attachments)
+	if countAtTop {
+		@mailViewAttachmentCount(id, attachments, true)
+	}
+}
+
+templ mailViewAttachmentCount(id string, attachments []models.Attachment, update bool) {
+	{{
+		count := 0
+		for _, att := range attachments {
+			if shouldShowAttachment(att) {
+				count++
+			}
+		}
+	}}
+	<p
+		id={ "mail-attachment-count-" + id }
+		class="mb-4 text-xs text-muted-foreground empty:hidden"
+		if update {
+			hx-swap-oob="true"
+		}
+	>
+		if count > 0 {
+			{ i18n.N(ctx, "js.compose.attachments.count", count) }
+		}
+	</p>
+}
+
+// MailViewAttachmentList is the files themselves, as they go into the list.
+templ MailViewAttachmentList(attachments []models.Attachment) {
+	for _, att := range attachments {
+		if shouldShowAttachment(att) {
+			<div class="mail-view-attachment flex items-center gap-3 px-4 py-2.5 rounded-lg border border-ink/8 shadow-[0_1px_3px_rgba(0,0,0,0.04)]">
+				<div class="flex items-center justify-center size-9 rounded-md bg-ink/[0.03] shadow-[0_1px_2px_rgba(0,0,0,0.06)_inset]">
+					@icon.File(icon.Props{Class: "size-4 text-muted-foreground"})
+				</div>
+				<div class="flex-1 min-w-0">
+					<p class="text-sm font-medium text-ink truncate">{ att.Filename }</p>
+					<p class="text-[11px] text-muted-foreground">{ i18n.Bytes(ctx, uint64(att.SizeBytes)) }</p>
+				</div>
+				<a href={ fmt.Sprintf("/api/attachments/%d/download", att.ID) } download>
+					@button.Button(button.Props{
+						Variant: button.VariantOutline,
+						Size:    button.SizeSm,
+						Class:   "shrink-0 border-ink/10 text-muted-foreground hover:text-ink",
+					}) {
+						<span class="flex items-center gap-1.5">
+							@icon.Download(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "mail.actions.download") }
+						</span>
+					}
+				</a>
+			</div>
+		}
+	}
+}
+
+templ MailViewBody(email *models.Email) {
+	@MailViewBodyByID(email.ID)
+}
+
+// RemoteContentNotice is the amber bar that says remote content was left
+// out: above a message it was blocked, in compose a quoted message's images
+// were not included. The actions go in children.
+// RemoteContentNotice says remote content was left out. Compact, as in
+// compose, it is a single line: the icon without its box, and less padding.
+templ RemoteContentNotice(attrs templ.Attributes, class string, text string, compact bool) {
+	<div { attrs... } class={ "hidden w-full rounded-lg border border-amber-600/20 bg-amber-50/50 dark:bg-amber-900/10 flex items-center", templ.KV("px-3 py-2.5 gap-3", !compact), templ.KV("px-2.5 py-1.5 gap-2", compact), class }>
+		if compact {
+			@icon.ImageOff(icon.Props{Class: "size-3.5 shrink-0 text-amber-600 dark:text-amber-400"})
+		} else {
+			<div class="size-7 rounded-md bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center shrink-0">
+				@icon.ImageOff(icon.Props{Class: "size-3.5 text-amber-600 dark:text-amber-400"})
+			</div>
+		}
+		<span class="min-w-0 flex-1 text-xs text-muted-foreground">{ text }</span>
+		{ children... }
+	</div>
+}
+
+templ remoteContentNoticeButton(attrs templ.Attributes, label string) {
+	<button type="button" { attrs... } class="text-xs font-medium text-amber-700 dark:text-amber-400 hover:text-amber-800 dark:hover:text-amber-300 transition-colors cursor-pointer whitespace-nowrap">
+		{ label }
+	</button>
+}
+
+// mailViewBodyTools is the small screens' row above a message body, in place
+// of the wide images notice and the style and translation controls: the
+// blocked images icon on the left, the body style and translation icons on
+// the right.
+templ mailViewBodyTools(emailID string) {
+	<div data-email-body-tools={ emailID } class="mail-view-body-tools mail-view-message-actions -mx-1 mb-3 flex items-center gap-0.5 lg:hidden">
+		@RemoteContentIconButton(emailID)
+		<div class="ml-auto flex items-center gap-0.5">
+			@EmailBodyStyleCycleButton(emailID)
+			@EmailTranslateIconButton(emailID)
+		</div>
+	</div>
+}
+
+// RemoteContentIconButton is the small screens' blocked images notice, built
+// like EmailTranslateIconButton: the icon shows the content, the menu keeps
+// showing it for this message or this sender. It stays hidden until the body
+// reports blocked content, like the wide notice.
+templ RemoteContentIconButton(emailID string) {
+	<div data-remote-content-banner={ emailID } class="hidden inline-flex [&.hidden]:hidden h-7 overflow-hidden rounded-md bg-amber-50/70 text-amber-700 dark:bg-amber-900/20 dark:text-amber-400">
+		<button type="button" data-load-remote={ emailID } aria-label={ i18n.T(ctx, "mail.remote.show") } class="inline-flex h-full items-center pl-1.5 pr-0.5 transition-colors hover:text-amber-800 dark:hover:text-amber-300">
+			@icon.ImageOff(icon.Props{Class: "size-3.5"})
+		</button>
+		<div class="contents">
+			@dropdownmenu.DropdownMenu() {
+				<button { dropdownmenu.Trigger(ctx)... } class="remote-content-menu-trigger inline-flex h-full w-5 items-center justify-center pr-0.5 transition-colors hover:text-amber-800 dark:hover:text-amber-300" aria-label={ i18n.T(ctx, "mail.remote.choose") }>
+					@icon.ChevronDown(icon.Props{Class: "size-3"})
+				</button>
+				@dropdownmenu.Content(dropdownmenu.ContentProps{
+					Side: dropdownmenu.SideBottom,
+					Class:     "mobile-sheet w-56",
+				}) {
+					@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "text-xs font-normal text-muted-foreground"}) { { i18n.T(ctx, "mail.remote.blocked") } }
+					@remoteContentAllowItems(emailID)
+				}
+			}
+		</div>
+	</div>
+}
+
+// remoteContentAllowItems keep showing a message's remote content, for this
+// message or for its sender. Both versions of the notice use them.
+templ remoteContentAllowItems(emailID string) {
+	@dropdownmenu.Item(dropdownmenu.ItemProps{
+		Attributes: templ.Attributes{"data-allow-remote": emailID, "data-allow-mode": "email"},
+	}) {
+		<span class="flex items-center gap-2">
+			@icon.Mail(icon.Props{Class: "size-3.5"})
+			<span class="text-xs">{ i18n.T(ctx, "mail.remote.always_email") }</span>
+		</span>
+	}
+	@dropdownmenu.Item(dropdownmenu.ItemProps{
+		Attributes: templ.Attributes{"data-allow-remote": emailID, "data-allow-mode": "sender"},
+	}) {
+		<span class="flex items-center gap-2">
+			@icon.User(icon.Props{Class: "size-3.5"})
+			<span class="text-xs">{ i18n.T(ctx, "mail.remote.always_sender") }</span>
+		</span>
+	}
+}
+
+templ MailViewBodyByID(emailID string) {
+	@mailViewBodyTools(emailID)
+	@RemoteContentNotice(templ.Attributes{"data-remote-content-banner": emailID}, "mb-3 max-lg:hidden", i18n.T(ctx, "mail.remote.blocked"), false) {
+			<div class="flex shrink-0 items-center">
+				@remoteContentNoticeButton(templ.Attributes{"data-load-remote": emailID}, i18n.T(ctx, "mail.remote.show"))
+				<div class="contents">
+					@dropdownmenu.DropdownMenu() {
+						<button { dropdownmenu.Trigger(ctx)... } class="ml-0.5 size-5 rounded flex items-center justify-center text-amber-600 dark:text-amber-400 hover:bg-amber-100 dark:hover:bg-amber-900/30 transition-colors cursor-pointer">
+							@icon.ChevronDown(icon.Props{Class: "size-3"})
+						</button>
+						@dropdownmenu.Content(dropdownmenu.ContentProps{
+							Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd,
+						}) {
+							@remoteContentAllowItems(emailID)
+						}
+					}
+				</div>
+			</div>
+	}
+	<div data-email-translation-shell={ emailID } class="mb-3">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			@EmailBodyStyleTabs(emailID, false, "h-7", "h-6")
+			// Only for people whose policies let them translate.
+			if TranslationAllowed(ctx) {
+				<div data-email-translation-control>
+					<div data-email-translation-button={ emailID } data-translated="false" class="inline-flex h-7 overflow-hidden rounded-md border border-ink/10 bg-background text-xs font-medium text-muted-foreground shadow-xs transition-colors hover:border-ink/20 hover:bg-accent hover:text-ink dark:border-input dark:bg-input/30 dark:hover:bg-input/50 data-[translated=true]:border-copper/40 data-[translated=true]:bg-copper/10 data-[translated=true]:text-copper data-[translated=true]:hover:border-copper/50 data-[translated=true]:hover:bg-copper/15">
+							<button type="button" data-translate-email={ emailID } data-translated="false" aria-pressed="false" class="inline-flex h-full items-center gap-1 px-2 text-[11px] transition-colors data-[translated=true]:text-copper">
+								@icon.Languages(icon.Props{Class: "size-3"})
+								<span data-translate-email-label={ emailID }>{ i18n.T(ctx, "mail.translate.button") }</span>
+							</button>
+							<div class="contents">
+								@dropdownmenu.DropdownMenu() {
+									<button { dropdownmenu.Trigger(ctx)... } class="email-translation-language-trigger inline-flex h-full w-6 items-center justify-center border-l border-ink/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background" aria-label={ i18n.T(ctx, "mail.translate.choose") }>
+										@icon.ChevronDown(icon.Props{Class: "size-3"})
+									</button>
+									@dropdownmenu.Content(dropdownmenu.ContentProps{
+										Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd,
+										Class:     "email-translation-language-menu w-40 normal-case tracking-normal",
+										Attributes: templ.Attributes{"data-translation-language-menu": emailID},
+									}) {
+										@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "text-xs text-muted-foreground"}) { { i18n.T(ctx, "mail.translate.to") } }
+									}
+								}
+							</div>
+					</div>
+				</div>
+			}
+		</div>
+	</div>
+	<div data-email-body-loading={ emailID } class="space-y-3 py-2" aria-label={ i18n.T(ctx, "mail.view.loading_body") }>
+		<div class="h-4 w-full rounded bg-ink/5 animate-pulse"></div>
+		<div class="h-4 w-11/12 rounded bg-ink/5 animate-pulse"></div>
+		<div class="h-4 w-4/5 rounded bg-ink/5 animate-pulse"></div>
+		<div class="h-4 w-2/3 rounded bg-ink/5 animate-pulse"></div>
+	</div>
+	// Mailvelope can't decrypt inside the sandboxed frame, so with its API on,
+	// an encrypted message is shown in Mailvelope's own frame here instead.
+	<p data-email-mailvelope-error={ emailID } role="alert" class="hidden mb-3 rounded-lg border border-ink/10 bg-ink/[0.02] px-4 py-3 text-xs text-muted-foreground">
+		{ i18n.T(ctx, "mail.view.mailvelope_failed") }
+	</p>
+	<div id={ "email-mailvelope-" + emailID } data-email-mailvelope={ emailID } class="hidden h-[70vh] min-h-80 w-full overflow-hidden rounded-lg border border-border"></div>
+	<iframe id={ "email-body-frame-" + emailID }
+		sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+		class="w-full border-0 min-h-[100px] overflow-hidden opacity-0 transition-opacity duration-150"
+		data-email-body-frame
+		data-email-id={ emailID }>
+	</iframe>
+}
+
+templ MailViewReplyBar(email *models.Email) {
+	<div class="px-6 py-3 border-t border-ink/6" id="reply-bar" data-email-id={ email.ID } data-message-id={ email.InternetMessageID } data-references={ email.References } data-subject={ email.Subject } data-from-email={ email.From.Email } data-from-name={ email.From.Name } data-account-id={ email.AccountID } data-date={ email.DateFull } data-to={ formatContacts(email.To) } data-cc={ formatContacts(email.CC) } data-body={ email.TextBody }>
+		<div class="mail-view-reply-actions flex items-center gap-2">
+			@button.Button(button.Props{
+				Variant:    button.VariantOutline,
+				Class:      "flex-1 h-9 border-ink/10 text-muted-foreground hover:text-ink hover:border-ink/20",
+				Attributes: templ.Attributes{"data-on-click": onAction("handleReply", actionElement, "reply")},
+			}) {
+				<span class="flex items-center gap-2 text-[13px]">
+					@icon.Reply(icon.Props{Class: "size-4"})
+					{ i18n.T(ctx, "shortcuts.reply") }
+				</span>
+			}
+			@button.Button(button.Props{
+				Variant:    button.VariantOutline,
+				Class:      "flex-1 h-9 border-ink/10 text-muted-foreground hover:text-ink hover:border-ink/20",
+				Attributes: templ.Attributes{"data-on-click": onAction("handleReply", actionElement, "reply-all")},
+			}) {
+				<span class="flex items-center gap-2 text-[13px]">
+					@icon.ReplyAll(icon.Props{Class: "size-4"})
+					{ i18n.T(ctx, "shortcuts.reply_all") }
+				</span>
+			}
+			@button.Button(button.Props{
+				Variant:    button.VariantOutline,
+				Class:      "flex-1 h-9 border-ink/10 text-muted-foreground hover:text-ink hover:border-ink/20",
+				Attributes: templ.Attributes{"data-on-click": onAction("handleReply", actionElement, "forward")},
+			}) {
+				<span class="flex items-center gap-2 text-[13px]">
+					@icon.Forward(icon.Props{Class: "size-4"})
+					{ i18n.T(ctx, "shortcuts.forward") }
+				</span>
+			}
+		</div>
+	</div>
+}
+
+templ MailViewDraftBar(email *models.Email) {
+	<div class="px-6 py-3 border-t border-ink/6" id="reply-bar">
+		<div class="mail-view-reply-actions flex items-center gap-2">
+			@button.Button(button.Props{
+				Variant:    button.VariantOutline,
+				Class:      "flex-1 h-9 border-ink/10 text-muted-foreground hover:text-ink hover:border-ink/20",
+				Attributes: templ.Attributes{"data-on-click": onAction("continueEditingDraft", email.ID)},
+			}) {
+				<span class="flex items-center gap-2 text-[13px]">
+					@icon.Pencil(icon.Props{Class: "size-4"})
+					{ i18n.T(ctx, "mail.draft.continue") }
+				</span>
+			}
+			@button.Button(button.Props{
+				Variant:    button.VariantOutline,
+				Class:      "flex-1 h-9 border-ink/10 text-muted-foreground hover:text-destructive hover:border-destructive/20",
+				Attributes: templ.Attributes{"data-on-click": onAction("discardReadPaneDraft", email.ID)},
+			}) {
+				<span class="flex items-center gap-2 text-[13px]">
+					@icon.Trash2(icon.Props{Class: "size-4"})
+					{ i18n.T(ctx, "mail.draft.discard") }
+				</span>
+			}
+		</div>
+	</div>
+}
+
+templ MailViewEmpty() {
+	<div class="flex flex-col items-center justify-center h-full text-center" data-mail-view-empty>
+		<div class="space-y-4 animate-fade-in">
+			<div class="mail-empty-tile relative size-20 rounded-2xl bg-card flex items-center justify-center mx-auto raised" data-on-click='["wolfEmptyPaneClick", "$this"]'>
+				@icon.Mail(icon.Props{Class: "mail-empty-icon size-9 text-muted-foreground opacity-30"})
+			</div>
+			<div>
+				<h3 class="font-semibold mb-1">{ i18n.T(ctx, "mail.view.empty_title") }</h3>
+				<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "mail.view.empty_description") }</p>
+			</div>
+		</div>
+	</div>
+}
+
+templ MailViewMobileLabels(email *models.Email) {
+	if len(email.Labels) > 0 || email.FlagColor.Valid() {
+		<div class="mail-view-mobile-labels flex flex-wrap gap-1.5">
+			@MailFlagColorMark(email.FlagColor, true)
+			for _, label := range email.Labels {
+				<span class={ "text-[11px] px-2 py-0.5 rounded font-medium", label.Color }>{ label.Name }</span>
+			}
+		</div>
+	}
+}
+
+// MailThreadScope says what a move or archive takes: one email, or its
+// conversation. A conversation moves only the part of it in one folder, so
+// Moving counts those emails and Staying the others, by folder.
+type MailThreadScope struct {
+	Thread   bool
+	FolderID string
+	Moving   int
+	Staying  []MailThreadStay
+}
+
+// MailThreadStay counts a conversation's emails in a folder that a move of
+// it leaves alone.
+type MailThreadStay struct {
+	FolderID string
+	Count    int
+}
+
+// mailMoveScopeText says which of a conversation's emails a move takes:
+// "The 2 emails in Inbox will move. The one in Sent stays where it is."
+func mailMoveScopeText(ctx context.Context, scope MailThreadScope, accounts []models.Account) string {
+	if !scope.Thread || scope.Moving == 0 {
+		return ""
+	}
+	if len(scope.Staying) == 0 {
+		return i18n.N(ctx, "mail.move.thread_all", scope.Moving)
+	}
+	part := i18n.N(ctx, "mail.move.thread_part", scope.Moving, "folder", mailFolderDisplayName(ctx, accounts, scope.FolderID))
+	return part + " " + MailThreadStayingText(ctx, scope, accounts)
+}
+
+// MailThreadStayingText says which of a conversation's emails a move or
+// archive leaves where they are: "The one in Sent stays where it is." It is
+// "" when there are none.
+func MailThreadStayingText(ctx context.Context, scope MailThreadScope, accounts []models.Account) string {
+	parts := make([]string, 0, len(scope.Staying))
+	for _, stay := range scope.Staying {
+		parts = append(parts, i18n.N(ctx, "mail.move.thread_stays", stay.Count, "folder", mailFolderDisplayName(ctx, accounts, stay.FolderID)))
+	}
+	return strings.Join(parts, " ")
+}
+
+// mailFolderDisplayName names a folder as the sidebar does; an unknown
+// folder is "".
+func mailFolderDisplayName(ctx context.Context, accounts []models.Account, folderID string) string {
+	var find func(folders []models.Folder) string
+	find = func(folders []models.Folder) string {
+		for _, folder := range folders {
+			if folder.ID == folderID {
+				return i18n.FolderName(ctx, folder.Role, folder.Name)
+			}
+			if name := find(folder.Children); name != "" {
+				return name
+			}
+		}
+		return ""
+	}
+	for _, account := range accounts {
+		if name := find(account.Folders); name != "" {
+			return name
+		}
+	}
+	return ""
+}
+
+// MailMoveDialog lists every account with its folders. Clicking a folder
+// selects it; Move does the move. A folder of another account asks first,
+// since that copies the email there and deletes it here. thread moves the
+// email's conversation with it, the part of it in the same folder, and the
+// dialog says which emails that is.
+templ MailMoveDialog(email *models.Email, accounts []models.Account, scope MailThreadScope) {
+	{{ thread := scope.Thread }}
+	{{ accounts = mailAccounts(accounts) }}
+	@dialog.Dialog(dialog.Props{ID: "mail-move-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: folderPickerContentClass}) {
+			@dialog.Header(dialog.HeaderProps{Class: "shrink-0 px-6 pt-6 pb-4"}) {
+				@dialog.Title() {
+					if thread {
+						{ i18n.T(ctx, "mail.move.title_thread") }
+					} else {
+						{ i18n.T(ctx, "mail.move.title") }
+					}
+				}
+				if text := mailMoveScopeText(ctx, scope, accounts); text != "" {
+					@dialog.Description(dialog.DescriptionProps{Attributes: templ.Attributes{"data-mail-move-scope": ""}}) {
+						{ text }
+					}
+				}
+				@folderPickerSearch(i18n.T(ctx, "mail.move.search"), templ.Attributes{
+					"data-mail-move-search": "",
+					"data-on-input":         onAction("filterMoveFolders", actionElement),
+				})
+			}
+			@folderPickerList(i18n.T(ctx, "mail.move.no_match"), templ.Attributes{"role": "listbox", "aria-label": i18n.T(ctx, "mail.move.folders"), "data-mail-move-list": "", "data-mail-move-source-account": email.AccountID}) {
+				for _, account := range moveTargetAccounts(accounts, email.AccountID) {
+					{{ own := account.ID == email.AccountID }}
+					{{ source, known := mailFolderByID(accounts, email.FolderID) }}
+					{{ scopeMailbox := own && known && account.Provider == "outlook" }}
+					{{ problem := mailMoveAccountProblem(ctx, account, own) }}
+					{{ makes := problem == "" && account.Provider != "gmail" }}
+					@folderPickerAccount(account, mailMoveAccountNote(ctx, account, own, problem)) {
+						// A new folder can go in any account the email can move to,
+						// at the top or inside a folder. Gmail's labels aren't places
+						// to move to, so its own account offers a new label instead.
+						if makes && (!scopeMailbox || source.SharedMailbox == "") {
+							@mailMoveNewRow(account)
+						} else if own && account.Provider == "gmail" {
+							<button
+								type="button"
+								class="flex w-full items-center gap-2.5 py-1.5 pr-6 text-left text-sm text-muted-foreground hover:bg-accent/50 hover:text-accent-foreground"
+								style={ folderPickerIndent(0) }
+								data-on-click={ onAction("createMoveLabel", email.ID, thread) }
+							>
+								<span class="flex size-5 shrink-0 items-center justify-center">
+									@icon.Tag(icon.Props{Class: "size-4"})
+								</span>
+								<span class="flex-1 truncate">{ i18n.T(ctx, "mail.folder_menu.new_label") }</span>
+							</button>
+						}
+						for _, entry := range folderPickerEntries(ctx, account, false) {
+							if !scopeMailbox || entry.Folder.SharedMailbox == source.SharedMailbox {
+								{{ current := entry.Folder.ID == email.FolderID }}
+								<div class="group relative" data-folder-picker-row data-search-text={ entry.Search }>
+									<button
+										type="button"
+										role="option"
+										aria-selected="false"
+										disabled?={ problem != "" || current || (!own && !mailMoveTakesOtherAccounts(account, entry.Folder)) }
+										class={ "flex w-full min-w-0 items-center gap-2.5 py-1.5 text-left enabled:hover:bg-accent/50 aria-selected:bg-primary/10 aria-selected:text-primary disabled:cursor-default disabled:opacity-50", templ.KV("pr-14", makes), templ.KV("pr-6", !makes) }
+										style={ folderPickerIndent(entry.Depth) }
+										data-mail-move-folder={ entry.Folder.ID }
+										data-mail-move-account={ account.ID }
+										data-on-click={ onAction("selectMoveFolder", actionElement) }
+									>
+										@folderPickerName(entry)
+										if current {
+											<span class="shrink-0 text-[11px] text-muted-foreground">{ i18n.T(ctx, "mail.move.current") }</span>
+										}
+									</button>
+									if makes {
+										@folderPickerSubfolderButton(account.ID, entry, templ.Attributes{"data-on-click": onAction("startMoveFolderCreate", actionElement)})
+									}
+								</div>
+							}
+						}
+					}
+				}
+			}
+			@dialog.Footer(dialog.FooterProps{Class: "shrink-0 px-6 py-4"}) {
+				@button.Button(button.Props{Attributes: dialog.Close(ctx), Variant: button.VariantOutline}) {
+					{ i18n.T(ctx, "common.cancel") }
+				}
+				@button.Button(button.Props{
+					Disabled:   true,
+					Attributes: templ.Attributes{"data-mail-move-confirm": "", "data-mail-move-count": fmt.Sprint(scope.Moving), "data-on-click": onAction("confirmMoveDialog", email.ID, thread)},
+				}) {
+					{ i18n.T(ctx, "mail.move.confirm") }
+				}
+			}
+		}
+	}
+}
+
+// mailMoveNewRow is the Move dialog's row that starts a new folder at the
+// top of an account.
+templ mailMoveNewRow(account models.Account) {
+	@folderPickerNewRow(account, templ.Attributes{"data-on-click": onAction("startMoveFolderCreate", actionElement)})
+}
+
+// MailLabelsDialog adds and removes labels on one or more emails. Each label
+// is checked when all the emails have it and partly checked when some do;
+// Apply sends only what was changed. Typing a name that doesn't exist yet
+// offers to create it. archivable offers to archive the emails with it, for
+// when they aren't all in Archive or Trash already.
+templ MailLabelsDialog(options, colors []MailLabelOption, mixedProviders, archivable bool) {
+	@dialog.Dialog(dialog.Props{ID: "mail-labels-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: "sm:max-w-sm"}) {
+			@dialog.Header() {
+				@dialog.Title() {
+					{ i18n.T(ctx, "mail.actions.labels_short") }
+				}
+				<input
+					type="search"
+					class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+					placeholder={ i18n.T(ctx, "mail.labels.search") }
+					aria-label={ i18n.T(ctx, "mail.labels.search") }
+					autocomplete="off"
+					data-mail-labels-search
+					data-on-input={ onAction("filterLabelsDialog") }
+					data-on-keydown={ onAction("labelsDialogSearchKeydown", actionEvent) }
+				/>
+			}
+			<div class="h-[40vh] max-h-80 overflow-y-auto rounded-md border border-border bg-muted/50 p-1" role="group" aria-label={ i18n.T(ctx, "mail.actions.labels_short") } data-mail-label-list>
+				<button
+					type="button"
+					class="hidden w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground [&:not(.hidden)]:flex"
+					data-mail-labels-create
+					data-on-click={ onAction("createLabelFromSearch") }
+				>
+					@icon.Plus(icon.Props{Class: "size-4 shrink-0 text-muted-foreground"})
+					<span class="min-w-0 flex-1 truncate">{ i18n.T(ctx, "mail.labels.create_prefix") }<span data-mail-labels-create-name></span>{ i18n.T(ctx, "mail.labels.create_suffix") }</span>
+				</button>
+				<div data-mail-labels-rows>
+					for _, option := range options {
+						@mailLabelsDialogRow(option.Name, option.State)
+					}
+				</div>
+				<p class={ "px-2.5 py-6 text-center text-sm text-muted-foreground", templ.KV("hidden", len(options) > 0 || len(colors) > 0) } data-mail-labels-empty>
+					{ i18n.T(ctx, "mail.labels.empty") }
+				</p>
+				if len(colors) > 0 {
+					<fieldset class="mt-1 border-t border-border pt-1" data-mail-flag-color-group>
+						<legend class="px-2 text-xs font-medium text-muted-foreground">{ i18n.T(ctx, "mail.flag_color.title") }</legend>
+						<p class="px-2 pb-1 text-xs text-muted-foreground">{ i18n.T(ctx, "mail.flag_color.hint") }</p>
+						for _, option := range colors {
+							@mailFlagColorDialogRow(option.FlagColor, option.State)
+						}
+					</fieldset>
+				}
+				if mixedProviders {
+					<p class="px-2.5 py-2 text-xs text-muted-foreground">{ i18n.T(ctx, "mail.flag_color.unavailable_selection") }</p>
+				}
+			</div>
+			<template data-mail-labels-row-template>
+				@mailLabelsDialogRow("", MailLabelOnNone)
+			</template>
+			@dialog.Footer(dialog.FooterProps{Class: "flex-wrap"}) {
+				@button.Button(button.Props{Attributes: dialog.Close(ctx), Variant: button.VariantOutline, Class: "h-8 px-3 text-xs"}) {
+					{ i18n.T(ctx, "common.cancel") }
+				}
+				if archivable {
+					@button.Button(button.Props{
+						Variant:    button.VariantOutline,
+						Class:      "h-8 px-3 text-xs",
+						Disabled:   true,
+						Attributes: templ.Attributes{"data-mail-labels-apply": "archive", "data-on-click": onAction("applyLabelsDialog", true)},
+					}) {
+						{ i18n.T(ctx, "mail.labels.apply_archive") }
+					}
+				}
+				@button.Button(button.Props{
+					Class:      "h-8 px-3 text-xs",
+					Disabled:   true,
+					Attributes: templ.Attributes{"data-mail-labels-apply": "", "data-on-click": onAction("applyLabelsDialog")},
+				}) {
+					{ i18n.T(ctx, "common.apply") }
+				}
+			}
+		}
+	}
+}
+
+// MailFlagColorMark shows a compact flag with a readable color name.
+templ MailFlagColorMark(color keywords.FlagColor, showName bool) {
+	if color.Valid() {
+		{{ name := i18n.T(ctx, "mail.flag_color." + color.Key()) }}
+		<span class="inline-flex shrink-0 items-center gap-1 text-[11px]" data-mail-flag-color={ color.Key() } title={ i18n.T(ctx, "mail.flag_color.title") + ": " + name }>
+			<span class="mail-flag-mark" aria-hidden="true">
+				@icon.Flag(icon.Props{Class: "size-3.5"})
+			</span>
+			if showName {
+				{ name }
+			} else {
+				<span class="sr-only">{ i18n.T(ctx, "mail.flag_color.title") + ": " + name }</span>
+			}
+		</span>
+	}
+}
+
+// MailFlagColorBadge shows the name and color of a managed flag label.
+templ MailFlagColorBadge(color keywords.FlagColor) {
+	if color.Valid() {
+		<span class="mail-flag-color-badge inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-foreground" data-mail-flag-color={ color.Key() }>
+			<span class="mail-flag-color-dot" aria-hidden="true"></span>
+			{ i18n.T(ctx, "mail.flag_color." + color.Key()) }
+		</span>
+	}
+}
+
+templ mailFlagColorDialogRow(color keywords.FlagColor, state string) {
+	<label class="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground" data-mail-flag-color-option={ color.Key() }>
+		@checkbox.Checkbox(checkbox.Props{
+			DefaultChecked: state == MailLabelOnAll,
+			Attributes: templ.Attributes{
+				"data-mail-labels-check": "",
+				"data-initial":           state,
+				"data-state":             state,
+				"data-on-click":          onAction("cycleLabelOption", actionElement),
+			},
+		})
+		@MailFlagColorBadge(color)
+	</label>
+}
+
+// MailFlagColorSelect uses stable keys for filters and rule forms. With
+// anyLabel, its first choice is no color, for a filter.
+templ MailFlagColorSelect(name, value, anyLabel string, inputAttributes templ.Attributes) {
+	@selectcomp.Select(selectcomp.Props{Name: name, DefaultValue: value, Items: mailFlagColorItems(ctx), InputAttributes: inputAttributes}) {
+		@selectcomp.Trigger(selectcomp.TriggerProps{Class: "h-8", Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "mail.flag_color.title")}}) {
+			@selectcomp.Value(selectcomp.ValueProps{Placeholder: utils.IfElse(anyLabel != "", anyLabel, i18n.T(ctx, "mail.flag_color.title"))})
+		}
+		@selectcomp.Content() {
+			if anyLabel != "" {
+				@selectcomp.Item(selectcomp.ItemProps{Value: ""}) {
+					{ anyLabel }
+				}
+			}
+			for _, color := range keywords.FlagColors() {
+				@selectcomp.Item(selectcomp.ItemProps{Value: color.Key()}) {
+					@MailFlagColorBadge(color)
+				}
+			}
+		}
+	}
+}
+
+// mailFlagColorItems name the flag colors for a select's field, which
+// shows a color's name.
+func mailFlagColorItems(ctx context.Context) []selectcomp.ItemData {
+	colors := keywords.FlagColors()
+	items := make([]selectcomp.ItemData, 0, len(colors))
+	for _, color := range colors {
+		items = append(items, selectcomp.ItemData{Value: color.Key(), Label: i18n.T(ctx, "mail.flag_color."+color.Key())})
+	}
+	return items
+}
+
+templ mailLabelsDialogRow(name string, state string) {
+	<label
+		class="flex w-full cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground"
+		data-mail-label-option={ name }
+		data-mail-labels-key={ strings.ToLower(name) }
+	>
+		@checkbox.Checkbox(checkbox.Props{
+			DefaultChecked: state == MailLabelOnAll,
+			Attributes: templ.Attributes{
+				"data-mail-labels-check": "",
+				"data-initial":           state,
+				"data-state":             state,
+				"data-on-click":          onAction("cycleLabelOption", actionElement),
+			},
+		})
+		@icon.Tag(icon.Props{Class: "size-3.5 shrink-0 text-muted-foreground"})
+		<span class="min-w-0 flex-1 truncate" data-mail-labels-name>{ name }</span>
+	</label>
+}

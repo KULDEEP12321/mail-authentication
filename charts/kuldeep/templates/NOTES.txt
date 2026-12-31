@@ -1,0 +1,17 @@
+Kuldeep {{ .Chart.AppVersion }} is deployed as {{ include "kuldeep.fullname" . }}.
+
+Public URL: {{ .Values.config.baseUrl }}
+{{- if not (or .Values.ingress.enabled .Values.httpRoute.enabled) }}
+
+No ingress or HTTPRoute is enabled. Reach Kuldeep locally with:
+  kubectl port-forward svc/{{ include "kuldeep.fullname" . }} 8090:{{ .Values.service.port }} -n {{ .Release.Namespace }}
+{{- end }}
+
+First run: Kuldeep prints a one-time setup token in the logs unless secret.setupToken is set.
+  kubectl logs deploy/{{ include "kuldeep.fullname" . }} -n {{ .Release.Namespace }} | grep setup_token
+
+Operational notes:
+- Kuldeep runs exactly one replica on a single SQLite volume. Upgrades stop the pod before starting the new one (strategy Recreate).
+- Back up the data volume (kuldeep.db, secret.key, VAPID keys, accounts/) before upgrades.
+- Losing KULDEEP_SECRET_KEY makes stored credentials unreadable. Keep it in your secret manager.
+- Run `helm test {{ .Release.Name }} -n {{ .Release.Namespace }}` to check the service answers.

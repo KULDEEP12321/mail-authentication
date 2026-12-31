@@ -1,0 +1,420 @@
+package views
+
+import (
+	"kuldeep/internal/i18n"
+	"time"
+	"strconv"
+	"kuldeep/components/button"
+	"kuldeep/components/dialog"
+	"kuldeep/components/icon"
+	"kuldeep/components/popover"
+	"kuldeep/utils"
+	"kuldeep/internal/calendar"
+)
+
+templ CalendarEventDialog(details CalendarEventDetails, location *time.Location) {
+	{{
+		event := details.Event
+		organizer := calendarParticipantName(details.Organizer) != ""
+	}}
+	@dialog.Dialog(dialog.Props{ID: "calendar-event-details-dialog"}) {
+		@dialog.Content(dialog.ContentProps{
+			HideCloseButton: true,
+			Class:           calendarDialogClass("sm:max-w-lg"),
+			Attributes:      templ.Attributes{"aria-labelledby": "calendar-event-details-title"},
+		}) {
+			<header class="flex shrink-0 items-start gap-3 px-5 pt-5 pb-4 sm:px-6">
+				<span class="mt-2 size-3 shrink-0 rounded-[3px]" style={ calendarEventColorStyle(event) } aria-hidden="true"></span>
+				<div class="min-w-0 flex-1">
+					@dialog.Title(dialog.TitleProps{ID: "calendar-event-details-title", Class: "break-words text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]", Attributes: templ.Attributes{"style": "font-family: var(--font-serif)"}}) {
+						{ calendarEventSummary(ctx, event) }
+					}
+					if event.SourceName != "" {
+						<p class="mt-1 break-words text-xs text-muted-foreground">{ event.SourceName }</p>
+					}
+				</div>
+				<div class="-mt-1 -mr-2 flex shrink-0 items-center gap-1">
+					if details.CanEdit {
+						if details.HasOccurrence {
+							<div class="contents">
+								@popover.Popover() {
+									@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Class: "font-semibold", Attributes: utils.MergeAttributes(popover.Trigger(ctx), templ.Attributes{"data-calendar-edit-trigger": "", "aria-haspopup": "menu"})}) {
+										@icon.Pencil(icon.Props{Class: "size-3.5"})
+										{ i18n.T(ctx, "calendar.edit") }
+										@icon.ChevronDown(icon.Props{Class: "size-3.5 text-muted-foreground"})
+									}
+									@popover.Content(popover.ContentProps{Side: popover.SideBottom, Align: popover.AlignEnd, Class: "mobile-sheet w-44 p-1"}) {
+										@CalendarEventEditAction(details, i18n.T(ctx, "calendar.this_event"), "occurrence", true)
+										@CalendarEventEditAction(details, i18n.T(ctx, "calendar.entire_series"), "series", true)
+									}
+								}
+							</div>
+						} else if details.EditSeries {
+							@CalendarEventEditAction(details, i18n.T(ctx, "calendar.edit_series"), "series", false)
+						} else {
+							@CalendarEventEditAction(details, i18n.T(ctx, "calendar.edit"), "", false)
+						}
+					}
+					if details.Forward != "" {
+						@CalendarEventForward(details)
+					}
+					if details.CanDelete {
+						{{
+							deleteLabel := i18n.T(ctx, "calendar.delete_event")
+							if details.DeleteSeries && !details.HasOccurrence {
+								deleteLabel = i18n.T(ctx, "calendar.delete_series")
+							}
+							deleteAttrs := templ.Attributes{"data-calendar-delete-trigger": "", "aria-label": deleteLabel, "title": deleteLabel}
+							if details.DeleteSeries && !details.HasOccurrence {
+								deleteAttrs["data-calendar-delete-load"] = ""
+								deleteAttrs["hx-get"] = calendarEventDetailsURL(event.ID) + "/delete-series-confirmation"
+								deleteAttrs["hx-target"] = "#calendar-event-delete-confirmation-body"
+								deleteAttrs["hx-swap"] = "innerHTML"
+								deleteAttrs["hx-sync"] = "#calendar-event-delete-confirmation-body:replace"
+							}
+						}}
+						<div class="contents">
+							@popover.Popover(popover.Props{ID: "calendar-event-delete-confirmation"}) {
+								@button.Button(button.Props{Variant: button.VariantGhost, Size: button.SizeIcon, Class: "size-8 text-muted-foreground hover:text-destructive", Attributes: utils.MergeAttributes(popover.Trigger(ctx), deleteAttrs)}) {
+									@icon.Trash2(icon.Props{Class: "size-4"})
+								}
+								@popover.Content(popover.ContentProps{Side: popover.SideBottom, Align: popover.AlignEnd, Class: "mobile-sheet w-80 p-4", Attributes: templ.Attributes{"role": "dialog", "aria-labelledby": "calendar-event-delete-title", "aria-describedby": "calendar-event-delete-description"}}) {
+									<div id="calendar-event-delete-confirmation-body">
+										{{ confirmation := details }}
+										if details.HasOccurrence {
+											{{ confirmation.DeleteSeries, confirmation.DeleteOccurrence = false, true }}
+										}
+										@CalendarEventDeleteConfirmation(confirmation)
+									</div>
+								}
+							}
+						</div>
+					}
+					@button.Button(button.Props{Variant: button.VariantGhost, Size: button.SizeIcon, Class: "size-8 text-muted-foreground", Attributes: utils.MergeAttributes(dialog.Close(ctx), templ.Attributes{"aria-label": i18n.T(ctx, "calendar.event.close"), "title": i18n.T(ctx, "common.close")})}) {
+						@icon.X(icon.Props{Class: "size-4"})
+					}
+				</div>
+			</header>
+			<div class="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 pb-6 text-sm [overflow-wrap:anywhere] sm:px-6" role="region" aria-label={ i18n.T(ctx, "calendar.event.information") } tabindex="0" data-calendar-event-details-body>
+				@calendarDialogRow(icon.Clock3(icon.Props{Class: "size-4"}), "pt-0.5") {
+					<p class="font-medium">{ calendarEventDetailsDate(ctx, event, location) }</p>
+					<p class="mt-0.5 text-muted-foreground">
+						{ calendarEventAgendaTimeLabel(ctx, event, location) }
+						if timezone := calendarEventDetailsTimeZone(event, location); timezone != "" {
+							<span aria-hidden="true">·</span> { timezone }
+						}
+					</p>
+				}
+				if joinURL := calendar.SafeMeetingURL(details.JoinURL); joinURL != "" {
+					{{ service, known := calendar.MeetingServiceOf(ctx, joinURL) }}
+					@calendarDialogRow(MeetingServiceIcon(service, "size-4"), "pt-0.5 sm:pt-2") {
+						<div class="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3" data-calendar-meeting-section>
+							if known {
+								<p class="min-w-0 flex-1 text-sm leading-5 text-muted-foreground" data-calendar-meeting-service={ service.ID }>{ service.Name }</p>
+							}
+							@button.Button(button.Props{Href: joinURL, Target: "_blank", Variant: button.VariantOutline, Size: button.SizeSm, Class: "shrink-0 font-semibold", Attributes: templ.Attributes{"rel": "noopener noreferrer", "data-calendar-join-meeting": ""}}) {
+								{ i18n.T(ctx, "calendar.join_meeting") }
+								@icon.ExternalLink(icon.Props{Class: "size-3.5"})
+							}
+						</div>
+					}
+				}
+				if details.ShowAs != "" {
+					@calendarDialogRow(icon.CalendarCheck(icon.Props{Class: "size-4"}), "pt-0.5") {
+						<p><span class="sr-only">{ i18n.T(ctx, "calendar.event.show_as_prefix") } </span>{ details.ShowAs }</p>
+					}
+				}
+				if details.Private {
+					@calendarDialogRow(icon.Lock(icon.Props{Class: "size-4"}), "pt-0.5") {
+						<p>{ i18n.T(ctx, "calendar.private") }</p>
+					}
+				}
+				if details.Reminder != "" {
+					@calendarDialogRow(icon.Bell(icon.Props{Class: "size-4"}), "pt-0.5") {
+						<p><span class="sr-only">{ i18n.T(ctx, "calendar.event.reminder_prefix") } </span>{ details.Reminder }</p>
+					}
+				}
+				if event.Location != "" {
+					@calendarDialogRow(icon.MapPin(icon.Props{Class: "size-4"}), "pt-0.5") {
+						<p class="sr-only">{ i18n.T(ctx, "calendar.location") }</p>
+						<p class="whitespace-pre-wrap">
+							@linkedText(event.Location)
+						</p>
+					}
+				}
+				if organizer && !calendarOrganizerListed(details) {
+					@calendarDialogRow(icon.UserRound(icon.Props{Class: "size-4"}), "pt-0.5") {
+						@CalendarParticipantIdentity(details.Organizer)
+						<p class="mt-0.5 text-xs text-muted-foreground">{ i18n.T(ctx, "calendar.participant.organizer") }</p>
+					}
+				}
+				if len(details.Attendees) > 0 || details.Delivery != nil {
+					@calendarDialogRow(icon.Users(icon.Props{Class: "size-4"}), "pt-0.5") {
+						@CalendarEventGuests(details)
+					}
+				}
+				if details.Description != "" {
+					@calendarDialogRow(icon.TextAlignStart(icon.Props{Class: "size-4"}), "pt-0.5") {
+						<h3 class="sr-only">{ i18n.T(ctx, "calendar.description") }</h3>
+						if details.DescriptionHTML != "" {
+							<div class="calendar-rich-description leading-relaxed">@templ.Raw(calendar.SanitizeDescriptionHTML(details.DescriptionHTML))</div>
+						} else {
+							<p class="whitespace-pre-wrap leading-relaxed">{ details.Description }</p>
+						}
+					}
+				}
+				if !details.CanEdit {
+					@calendarDialogRow(icon.Lock(icon.Props{Class: "size-3.5"}), "pt-px") {
+						<p class="text-xs leading-relaxed text-muted-foreground" data-calendar-edit-unavailable>
+							if details.Response != nil {
+								{ i18n.T(ctx, "calendar.event.meeting_read_only") }
+							} else {
+								{ i18n.T(ctx, "calendar.event.read_only") }
+							}
+							if details.EditUnavailableReason != "" {
+								{ details.EditUnavailableReason }
+							} else {
+								{ i18n.T(ctx, "calendar.event.edit_unavailable") }
+							}
+						</p>
+					}
+				}
+			</div>
+			if details.Response != nil {
+				<footer id="calendar-event-response" class="max-h-[40dvh] shrink-0 overflow-y-auto border-t border-border bg-muted/30 px-5 py-3 sm:px-6" data-calendar-response-root data-calendar-response-container>
+					@CalendarResponseForm(*details.Response)
+				</footer>
+			}
+		}
+	}
+}
+
+templ CalendarEventGuests(details CalendarEventDetails) {
+	{{
+		attrs := templ.Attributes{}
+		if details.Delivery != nil {
+			attrs = templ.Attributes{"hx-get": calendarEventDetailsURL(details.Event.ID) + "/delivery", "hx-trigger": "every 5s", "data-poll-when-visible": "", "hx-target": "this", "hx-swap": "outerHTML", "hx-sync": "this:drop", "hx-params": "none"}
+		}
+	}}
+	<section id="calendar-event-guests" aria-labelledby="calendar-event-guests-heading" { attrs... }>
+		<div class="flex flex-wrap items-baseline gap-x-2">
+			<h3 id="calendar-event-guests-heading" class="font-medium">
+				{ i18n.N(ctx, "calendar.guests.count", len(details.Attendees), "count", i18n.Number(ctx, len(details.Attendees))) }
+			</h3>
+			<p class="text-xs text-muted-foreground">{ calendarGuestSummary(ctx, details.Attendees) }</p>
+		</div>
+		<ul class="mt-3 space-y-3">
+			for _, person := range details.Attendees {
+				{{ response := calendarParticipantResponse(ctx, person) }}
+				<li class="flex items-center gap-3">
+					<span class="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground/10 text-[11px] font-semibold text-muted-foreground" aria-hidden="true">
+						{ calendarParticipantInitials(person) }
+						<span class={ calendarParticipantBadgeClass(person) } title={ response }>
+							switch calendarParticipantState(person) {
+								case "accepted", "organizer":
+									@icon.Check(icon.Props{Class: "size-2.5 [stroke-width:3.5]"})
+								case "declined":
+									@icon.X(icon.Props{Class: "size-2.5 [stroke-width:3.5]"})
+								case "tentative":
+									?
+							}
+						</span>
+					</span>
+					<div class="min-w-0 flex-1">
+						<p class="truncate font-medium">
+							{ calendarParticipantName(person) }
+							if calendarSameParticipant(person, details.Organizer) {
+								<span class="ml-1 text-xs font-normal text-muted-foreground">{ i18n.T(ctx, "calendar.participant.organizer") }</span>
+							}
+							if person.Optional {
+								<span class="ml-1 text-xs font-normal text-muted-foreground">{ i18n.T(ctx, "calendar.guest.optional") }</span>
+							}
+						</p>
+						if person.Name != "" && person.Email != "" && person.Name != person.Email {
+							<p class="truncate text-xs text-muted-foreground">{ person.Email }</p>
+						}
+						<p class="sr-only">{ response }</p>
+					</div>
+				</li>
+			}
+		</ul>
+		if details.Delivery != nil {
+			@CalendarDeliveryStatus(*details.Delivery)
+		}
+	</section>
+}
+
+// Forwarding an invitation to someone else, from its details.
+templ CalendarEventForward(details CalendarEventDetails) {
+	<div class="contents">
+		@popover.Popover(popover.Props{ID: "calendar-event-forward"}) {
+			@button.Button(button.Props{Variant: button.VariantGhost, Size: button.SizeIcon, Class: "size-8 text-muted-foreground", Attributes: utils.MergeAttributes(popover.Trigger(ctx), templ.Attributes{"data-calendar-forward-trigger": "", "aria-label": i18n.T(ctx, "calendar.forward.title"), "title": i18n.T(ctx, "calendar.forward.title")})}) {
+				@icon.Forward(icon.Props{Class: "size-4"})
+			}
+			@popover.Content(popover.ContentProps{Side: popover.SideBottom, Align: popover.AlignEnd, Class: "mobile-sheet w-80 p-4", Attributes: templ.Attributes{"role": "dialog", "aria-labelledby": "calendar-event-forward-title"}}) {
+				<form class="space-y-3" data-calendar-forward-form action={ templ.SafeURL(calendarEventDetailsURL(details.Event.ID) + "/forward") }>
+					<h3 id="calendar-event-forward-title" class="font-semibold">{ i18n.T(ctx, "calendar.forward.title") }</h3>
+					<div class="space-y-1.5">
+						<label for="calendar-forward-recipients" class="text-xs font-medium">{ i18n.T(ctx, "calendar.forward.to") }</label>
+						<input id="calendar-forward-recipients" name="recipients" type="text" required autocomplete="off" placeholder={ i18n.T(ctx, "calendar.forward.recipients") } class="h-8 w-full rounded-md border border-input bg-background px-2.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"/>
+					</div>
+					<div class="space-y-1.5">
+						<label for="calendar-forward-comment" class="text-xs font-medium">{ i18n.T(ctx, "calendar.forward.message") } <span class="font-normal text-muted-foreground">{ i18n.T(ctx, "calendar.forward.optional") }</span></label>
+						<textarea id="calendar-forward-comment" name="comment" rows="2" class="w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"></textarea>
+					</div>
+					<p class="text-xs leading-relaxed text-muted-foreground">
+						if details.Forward != "outlook" {
+							{ i18n.T(ctx, "calendar.forward.caldav_note") }
+						} else {
+							{ i18n.T(ctx, "calendar.forward.outlook_note") }
+						}
+					</p>
+					<p data-calendar-forward-error hidden role="alert" class="text-xs leading-relaxed text-destructive"></p>
+					<div class="flex justify-end gap-2">
+						@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-calendar-forward-cancel": ""}}) {
+							{ i18n.T(ctx, "common.cancel") }
+						}
+						@button.Button(button.Props{Type: button.TypeSubmit, Size: button.SizeSm, Attributes: templ.Attributes{"data-calendar-forward-submit": ""}}) {
+							{ i18n.T(ctx, "calendar.forward.submit") }
+						}
+					</div>
+				</form>
+			}
+		}
+	</div>
+}
+
+templ CalendarEventEditAction(details CalendarEventDetails, text, scope string, menu bool) {
+	{{
+		endpoint := calendarEventDetailsURL(details.Event.ID) + "/edit"
+		if scope != "" { endpoint += "?scope=" + scope }
+		variant, size, class := button.VariantOutline, button.SizeSm, "font-semibold"
+		if menu { variant, size, class = button.VariantGhost, button.SizeDefault, "w-full justify-start font-medium" }
+	}}
+	@button.Button(button.Props{Variant: variant, Size: size, Class: class, Attributes: templ.Attributes{
+		"data-calendar-create-trigger": "", "data-calendar-edit-trigger": "",
+		"hx-get": endpoint, "hx-target": "#app-pane-dialogs", "hx-swap": "innerHTML",
+		"hx-sync": "#app-pane-dialogs:replace", "hx-disabled-elt": "this",
+		"aria-haspopup": "dialog", "aria-controls": "calendar-create-dialog",
+	}}) {
+		if !menu {
+			@icon.Pencil(icon.Props{Class: "size-3.5"})
+		}
+		{ text }
+	}
+}
+
+templ CalendarEventDeleteConfirmation(details CalendarEventDetails) {
+	{{
+		params, title, submitLabel := "version", i18n.T(ctx, "calendar.delete.title_event"), i18n.T(ctx, "calendar.delete_event")
+		ready := details.DeleteVersion != ""
+		if details.DeleteSeries {
+			params, title, submitLabel = "version,scope,series_id", i18n.T(ctx, "calendar.delete.title_series"), i18n.T(ctx, "calendar.delete_series")
+		} else if details.DeleteOccurrence {
+			params, title = "version,scope", i18n.T(ctx, "calendar.delete.title_occurrence")
+		}
+	}}
+	<form data-calendar-delete-form data-calendar-event-id={ details.Event.ID } data-calendar-delete-series={ strconv.FormatBool(details.DeleteSeries) } data-calendar-delete-occurrence={ strconv.FormatBool(details.DeleteOccurrence) } data-calendar-delete-series-id={ details.DeleteSeriesID } data-calendar-delete-ready={ strconv.FormatBool(ready) } hx-delete={ calendarEventDetailsURL(details.Event.ID) } hx-params={ params } hx-swap="none" hx-sync="this:drop">
+		if details.HasOccurrence {
+			<div class="mb-3 grid grid-cols-2 gap-2" role="group" aria-label={ i18n.T(ctx, "calendar.delete.scope") }>
+				for _, scope := range []string{"occurrence", "series"} {
+					{{
+						selected := (scope == "series") == details.DeleteSeries
+						class := ""
+						if selected { class = "bg-accent text-accent-foreground" }
+					}}
+					@button.Button(button.Props{Type: button.TypeButton, Variant: button.VariantOutline, Size: button.SizeSm, Class: class, Attributes: templ.Attributes{
+						"aria-pressed": strconv.FormatBool(selected), "data-calendar-delete-load": "",
+						"hx-get": calendarEventDetailsURL(details.Event.ID) + "/delete-" + scope + "-confirmation",
+						"hx-target": "#calendar-event-delete-confirmation-body", "hx-swap": "innerHTML",
+						"hx-sync": "#calendar-event-delete-confirmation-body:replace",
+					}}) {
+						if scope == "series" {
+							{ i18n.T(ctx, "calendar.entire_series") }
+						} else {
+							{ i18n.T(ctx, "calendar.this_event") }
+						}
+					}
+				}
+			</div>
+		}
+		<input type="hidden" name="version" value={ details.DeleteVersion }/>
+		if details.DeleteSeries {
+			<input type="hidden" name="scope" value="series"/>
+			<input type="hidden" name="series_id" value={ details.DeleteSeriesID }/>
+		} else if details.DeleteOccurrence {
+			<input type="hidden" name="scope" value="occurrence"/>
+		}
+		<h3 id="calendar-event-delete-title" class="font-semibold">{ title }</h3>
+		<p class="mt-2 break-words text-sm font-medium">{ calendarEventSummary(ctx, details.Event) }</p>
+		<p id="calendar-event-delete-description" class="mt-2 text-xs leading-relaxed text-muted-foreground">
+			if details.DeleteSeries {
+				{ i18n.T(ctx, "calendar.delete.series_note") }
+			} else if details.DeleteOccurrence {
+				{ i18n.T(ctx, "calendar.delete.occurrence_note") }
+			} else {
+				{ i18n.T(ctx, "calendar.delete.event_note") }
+			}
+			if len(details.Attendees) > 0 {
+				{ i18n.T(ctx, "calendar.delete.guests_note") }
+			}
+		</p>
+		<p data-calendar-delete-check hidden?={ ready } role="status" class="mt-3 flex items-center gap-2 text-xs text-muted-foreground">
+			@icon.LoaderCircle(icon.Props{Class: "size-3 animate-spin"})
+			{ i18n.T(ctx, "calendar.delete.checking") }
+		</p>
+		<p data-calendar-delete-error hidden role="alert" tabindex="-1" class="mt-3 text-xs leading-relaxed text-destructive"></p>
+		<div class="mt-4 flex justify-end gap-2">
+			@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-calendar-delete-cancel": ""}}) {
+				{ i18n.T(ctx, "common.cancel") }
+			}
+			@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive, Size: button.SizeSm, Disabled: !ready, Attributes: templ.Attributes{"data-calendar-delete-submit": ""}}) {
+				<span data-calendar-delete-spinner hidden>
+					@icon.LoaderCircle(icon.Props{Class: "size-4 animate-spin"})
+				</span>
+				<span data-calendar-delete-label aria-live="polite">{ submitLabel }</span>
+			}
+		</div>
+	</form>
+}
+
+templ CalendarParticipantIdentity(person CalendarEventParticipant) {
+	<p class="break-words font-medium">{ calendarParticipantName(person) }</p>
+	if person.Name != "" && person.Email != "" && person.Name != person.Email {
+		<p class="mt-0.5 break-all text-xs text-muted-foreground">{ person.Email }</p>
+	}
+}
+
+// The pending dialog is installed only for slow detail requests. Its panel is
+// replaced in place so the native dialog and backdrop stay open.
+templ CalendarEventLoadingDialog() {
+ @dialog.Dialog(dialog.Props{ID: "calendar-event-details-dialog"}) {
+  @dialog.Content(dialog.ContentProps{
+   HideCloseButton: true,
+   Class: calendarDialogClass("sm:max-w-lg"),
+   Attributes: templ.Attributes{"aria-labelledby": "calendar-event-details-title", "aria-busy": "true"},
+  }) {
+   <header class="flex shrink-0 items-start gap-3 px-5 pt-5 pb-4 sm:px-6">
+    <span class="mt-2 size-3 shrink-0 rounded-[3px] bg-muted-foreground/40" aria-hidden="true"></span>
+    <div class="min-w-0 flex-1">
+     @dialog.Title(dialog.TitleProps{ID: "calendar-event-details-title", Class: "break-words text-xl font-semibold leading-snug tracking-tight [overflow-wrap:anywhere]", Attributes: templ.Attributes{"style": "font-family: var(--font-serif)"}}) {
+      { i18n.T(ctx, "calendar.event.title") }
+     }
+    </div>
+    <div class="-mt-1 -mr-2 shrink-0">
+     @button.Button(button.Props{Variant: button.VariantGhost, Size: button.SizeIcon, Class: "size-8 text-muted-foreground", Attributes: utils.MergeAttributes(dialog.Close(ctx), templ.Attributes{"aria-label": i18n.T(ctx, "calendar.event.close"), "title": i18n.T(ctx, "common.close")})}) {
+      @icon.X(icon.Props{Class: "size-4"})
+     }
+    </div>
+   </header>
+   <div data-calendar-event-loading class="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 pb-6 text-sm sm:px-6">
+    <p role="status" aria-live="polite" class="text-muted-foreground">{ i18n.T(ctx, "calendar.event.loading") }</p>
+    <div aria-hidden="true" class="space-y-5 motion-safe:animate-pulse">
+     <div class="space-y-2"><div class="h-4 w-3/4 rounded bg-muted"></div><div class="h-3 w-1/2 rounded bg-muted"></div></div>
+     <div class="h-4 w-1/2 rounded bg-muted"></div>
+     <div class="space-y-2"><div class="h-3 w-full rounded bg-muted"></div><div class="h-3 w-3/4 rounded bg-muted"></div></div>
+    </div>
+   </div>
+  }
+ }
+}

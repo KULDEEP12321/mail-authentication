@@ -1,0 +1,536 @@
+package views
+
+import (
+	"context"
+	"fmt"
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/models"
+	"kuldeep/internal/sharedmailbox"
+
+	"kuldeep/components/button"
+	"kuldeep/components/dialog"
+	"kuldeep/components/dropdownmenu"
+	"kuldeep/components/icon"
+	"kuldeep/components/progress"
+	switchcomp "kuldeep/components/switch"
+	"kuldeep/internal/storage"
+)
+
+// FoldersDialog lists an account's folders, from its settings, to make,
+// rename and delete them where the sidebar's menu isn't at hand, as on a
+// phone, and to put them in order, and the account's tags under them. Gmail
+// has labels instead of both, which it lists. Each row's menu runs the
+// sidebar's folder actions (app.js), which ask first; after each change the
+// panel loads again. Each folder's handle drags it among the folders next to
+// it (settings.js), each tag's or label's among the tags.
+templ FoldersDialog(data models.FoldersData) {
+	@dialog.Dialog(dialog.Props{ID: "folders-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: "mobile-page-dialog sm:max-w-xl"}) {
+			@dialog.Header() {
+				@dialog.Title() {
+					{ foldersDialogName(ctx, data.Account, len(data.Labels) > 0) }
+				}
+				@dialog.Description() {
+					if data.Account.Provider == "gmail" {
+						{ i18n.T(ctx, "settings.folders.gmail_description") }
+					} else if len(data.Labels) > 0 {
+						{ i18n.T(ctx, "settings.folders.tags_description") }
+					} else {
+						{ i18n.T(ctx, "settings.folders.description") }
+					}
+				}
+			}
+			@FoldersPanel(data)
+		}
+	}
+}
+
+templ FoldersPanel(data models.FoldersData) {
+	<div
+		id="folders-panel"
+		class="min-w-0 space-y-3"
+		data-folders-panel={ fmt.Sprintf("/api/accounts/%s/folders/manage?panel=1", data.Account.ID) }
+		data-account-id={ data.Account.ID }
+	>
+		<div class="flex items-center gap-3">
+			<div class="account-color-marker size-3 shrink-0" style={ accountColorStyle(data.Account.Color) } data-account-marker={ data.Account.ID }></div>
+			<span class="min-w-0 flex-1 truncate text-sm font-medium">{ data.Account.Email }</span>
+			@button.Button(button.Props{
+				Variant: button.VariantOutline,
+				Class:   "h-8 shrink-0 gap-1.5 px-3 text-xs",
+				Attributes: templ.Attributes{
+					"data-folder-action":  newFolderAction(data.Account.Provider),
+					"data-folder-account": data.Account.ID,
+					"data-on-click":       onAction("manageFolderAction", actionElement),
+				},
+			}) {
+				if data.Account.Provider == "gmail" {
+					@icon.Tag(icon.Props{Class: "size-3.5"})
+					{ i18n.T(ctx, "settings.folders.new_label") }
+				} else {
+					@icon.FolderPlus(icon.Props{Class: "size-3.5"})
+					{ i18n.T(ctx, "settings.folders.new_folder") }
+				}
+			}
+		</div>
+		if data.KeepContent.KeepsAhead() {
+			@foldersKeepContentNote(data)
+		}
+		<div class="max-h-[60vh] overflow-y-auto rounded-lg border border-border bg-background/60 p-1" data-folders-list>
+			if data.Account.Provider == "gmail" {
+				if len(data.Labels) == 0 {
+					<p class="px-3 py-6 text-center text-sm text-muted-foreground">{ i18n.T(ctx, "settings.folders.no_labels") }</p>
+				}
+				@tagOrderList(data.Account, data.Labels)
+			} else {
+				@foldersOrderList(data.Account, data.Folders, 0, false, false, folderKeepFor(data))
+				if len(data.Labels) > 0 {
+					<p class="px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "mail.tags") }</p>
+					@tagOrderList(data.Account, data.Labels)
+				}
+			}
+		</div>
+	</div>
+}
+
+// foldersDialogName is what the Folders dialog and the account menu item
+// that opens it are called: Labels on Gmail, which has them instead of
+// folders and tags, and Folders and tags on an account that has tags.
+func foldersDialogName(ctx context.Context, account models.Account, hasTags bool) string {
+	switch {
+	case account.Provider == "gmail":
+		return i18n.T(ctx, "settings.account.labels")
+	case hasTags:
+		return i18n.T(ctx, "settings.account.folders_and_tags")
+	default:
+		return i18n.T(ctx, "settings.account.folders")
+	}
+}
+
+// tagOrderList is an account's tags, or Gmail's labels, each with its
+// appearance and whether it shows in the sidebar, and its handle to put it
+// in order among them. Only Gmail's labels can be renamed or deleted: other
+// tags are only the words on the mail that has them.
+templ tagOrderList(account models.Account, labels []models.Label) {
+	{{ gmail := account.Provider == "gmail" }}
+	<div data-tag-order-list data-account-id={ account.ID }>
+		for _, label := range labels {
+			<div class="flex items-center gap-2 rounded-md bg-background/60 px-2.5 py-1.5 transition-transform duration-200 ease-out hover:bg-accent" data-tag-order-item data-tag-id={ label.ID }>
+				@OrderHandle("data-tag-order-handle", i18n.T(ctx, "settings.folders.reorder_label", "name", label.Name))
+				<span class="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+					@TagAppearanceIcon(label)
+				</span>
+				<span class={ "min-w-0 flex-1 truncate text-sm", templ.KV("text-muted-foreground", label.Hidden) }>{ label.Name }</span>
+				if label.Hidden {
+					@folderHiddenMark(i18n.T(ctx, "settings.folders.hidden"))
+				}
+				@folderActionsMenu(label.ID, label.Name) {
+					@folderActionsItem("folder-appearance", account.ID, label.ID, label.Name, false, templ.Attributes{"data-tag-appearance": "", "data-tag-appearance-unified": label.IsUnified}) {
+						@icon.Palette(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.appearance") }
+					}
+					@folderVisibilityItem("tag", account.ID, label.ID, label.Name, label.Hidden, templ.Attributes{"data-tag-appearance": ""})
+					if gmail {
+						@folderActionsItem("rename-label", account.ID, label.ID, label.Name, false, nil) {
+							@icon.Pencil(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "mail.folder_menu.rename_label") }
+						}
+						@dropdownmenu.Separator()
+						@folderActionsItem("delete-label", account.ID, label.ID, label.Name, true, nil) {
+							@icon.Trash2(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "mail.folder_menu.delete_label") }
+						}
+					}
+				}
+			</div>
+		}
+	</div>
+}
+
+// folderRowActions are what a folder's menu in the Folders dialog offers.
+type folderRowActions struct {
+	Appearance, Hide, Show, NewSubfolder, Rules, Restore, Move, Rename, Delete bool
+}
+
+func (a folderRowActions) any() bool {
+	return a.Appearance || a.Hide || a.Show || a.NewSubfolder || a.Rules || a.Restore || a.Move || a.Rename || a.Delete
+}
+
+// folderRowActionsFor is what a folder's menu offers, as the sidebar's
+// menu does for it (fillSidebarContextMenu, app.js). Starred is a view, not
+// a folder. Only folders without a role, in their account or in their
+// shared mailbox, can be renamed, deleted or hidden from the sidebar; one
+// inside Trash can be moved back out, and Local
+// folders' own can move. The sidebar has no Show, as a hidden folder isn't
+// there; one inside a hidden folder has no Hide either, as it's hidden with
+// it.
+func folderRowActionsFor(account models.Account, folder models.Folder, inTrash, inHidden bool) folderRowActions {
+	custom := !folder.HasRole()
+	view := folder.Role == "starred"
+	return folderRowActions{
+		Appearance:   !view,
+		Hide:         custom && !folder.Hidden && !inHidden,
+		Show:         custom && folder.Hidden,
+		NewSubfolder: !view,
+		Rules:        folderTakesRuleMail(folder.Role),
+		Restore:      custom && inTrash,
+		Move:         custom && account.Provider == "local",
+		Rename:       custom,
+		Delete:       custom,
+	}
+}
+
+// folderTakesRuleMail reports whether rules can move mail into a folder
+// with this role: any but Sent and Drafts, and not a view such as Starred.
+func folderTakesRuleMail(role string) bool {
+	switch role {
+	case "sent", "drafts", "starred", "scheduled":
+		return false
+	}
+	return true
+}
+
+func folderActionsItemClass(destructive bool) string {
+	if destructive {
+		return "justify-start gap-2 whitespace-nowrap text-destructive " + menuDestructiveClass
+	}
+	return "justify-start gap-2 whitespace-nowrap"
+}
+
+// folderActionsItemAttributes are what manageFolderAction (app.js) reads
+// from a menu item, with any extra attributes the action needs.
+func folderActionsItemAttributes(action, accountID, id, name string, extra templ.Attributes) templ.Attributes {
+	attrs := templ.Attributes{
+		"type":                "button",
+		"data-folder-action":  action,
+		"data-folder-account": accountID,
+		"data-folder-id":      id,
+		"data-folder-name":    name,
+		"data-on-click":       onAction("manageFolderAction", actionElement),
+	}
+	for key, value := range extra {
+		attrs[key] = value
+	}
+	return attrs
+}
+
+func newFolderAction(provider string) string {
+	if provider == "gmail" {
+		return "new-label"
+	}
+	return "new-folder"
+}
+
+// foldersOrderList holds folders next to each other, each with the folders
+// inside it, so each can be put in order among them. inHidden is set inside
+// a folder hidden from the sidebar.
+templ foldersOrderList(account models.Account, folders []models.Folder, depth int, inTrash, inHidden bool, keep folderKeep) {
+	<div data-folder-order-list data-account-id={ account.ID }>
+		for _, folder := range folders {
+			<div class="transition-transform duration-200 ease-out" data-folder-order-item data-folder-id={ folder.ID }>
+				@foldersPanelRow(account, folder, depth, inTrash, inHidden, keep)
+				if len(folder.Children) > 0 {
+					@foldersOrderList(account, folder.Children, depth+1, inTrash || folder.Role == "trash" || folder.SharedRole == "trash", inHidden || folderHiddenInSidebar(folder), keep)
+				}
+			</div>
+		}
+	</div>
+}
+
+// foldersPanelRow is one folder. Only folders without a role can be renamed
+// or deleted; one inside Trash can be moved back out. Local folders' own can
+// move anywhere in the account. A folder hidden from the sidebar, or inside
+// one, has its name dimmed and a mark that says so.
+templ foldersPanelRow(account models.Account, folder models.Folder, depth int, inTrash, inHidden bool, keep folderKeep) {
+	{{ accountID := account.ID }}
+	{{ actions := folderRowActionsFor(account, folder, inTrash, inHidden) }}
+	{{ kept, keepShown := keep.folder(folder) }}
+	{{ hidden := folderHiddenInSidebar(folder) || (inHidden && folder.Role == "custom") }}
+	{{ name := i18n.FolderName(ctx, folder.Role, folder.Name) }}
+	<div class="flex items-center gap-2 rounded-md bg-background/60 py-1.5 pr-1 hover:bg-accent" style={ mailMoveIndent(depth) } data-folder-order-row>
+		@OrderHandle("data-folder-order-handle", i18n.T(ctx, "settings.folders.reorder_label", "name", name))
+		<span class="flex size-5 shrink-0 items-center justify-center text-muted-foreground">
+			@FolderAppearanceIcon(folder)
+		</span>
+		<span class="flex min-w-0 flex-1 items-center gap-2">
+			<span class={ "min-w-0 truncate text-sm", templ.KV("text-muted-foreground", hidden) }>{ name }</span>
+			if folder.SharedMailbox != "" {
+				// Shared mailboxes' folders share names ("Inbox"), so each
+				// says whose it is.
+				<span class="inline-flex min-w-0 shrink items-center gap-1 rounded-md border border-border/70 px-1.5 py-0.5 text-[11px] text-muted-foreground" title={ folder.SharedMailbox } data-folder-shared-mailbox={ folder.SharedMailbox }>
+					@icon.Users(icon.Props{Class: "size-3 shrink-0"})
+					<span class="truncate">{ sharedmailbox.MailboxName(folder.SharedMailbox, folder.SharedMailboxName, "") }</span>
+				</span>
+			}
+		</span>
+		if keepShown {
+			<span
+				class="flex shrink-0 items-center gap-1 text-xs text-muted-foreground"
+				data-folder-kept-row
+				data-folder-not-kept?={ !models.FolderKeepsContent(folder.Role, folder.SharedRole, kept.Choice) }
+			>
+				@folderKeptMark(folder, kept)
+				{ folderKeptText(ctx, folder, kept) }
+			</span>
+		}
+		if folderHiddenInSidebar(folder) {
+			@folderHiddenMark(i18n.T(ctx, "settings.folders.hidden"))
+		} else if hidden {
+			@folderHiddenMark(i18n.T(ctx, "settings.folders.hidden_by_parent"))
+		}
+		if actions.any() || keepShown {
+			@folderActionsMenu(folder.ID, name) {
+				if actions.Appearance {
+					@folderActionsItem("folder-appearance", accountID, folder.ID, folder.Name, false, nil) {
+						@icon.Palette(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.appearance") }
+					}
+				}
+				if actions.Hide || actions.Show {
+					@folderVisibilityItem("folder", accountID, folder.ID, folder.Name, actions.Show, nil)
+				}
+				if actions.NewSubfolder {
+					@folderActionsItem("new-subfolder", accountID, folder.ID, folder.Name, false, nil) {
+						@icon.FolderPlus(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.new_subfolder") }
+					}
+				}
+				if actions.Rules {
+					@folderActionsItem("folder-rules", accountID, folder.ID, folder.Name, false, nil) {
+						@icon.ListFilter(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.rules") }
+						@folderRulesCount()
+					}
+				}
+				if keepShown {
+					if actions.any() {
+						@dropdownmenu.Separator()
+					}
+					@folderKeepItem(accountID, folder, kept, keep.Level)
+				}
+				if actions.Rename {
+					@dropdownmenu.Separator()
+				}
+				if actions.Restore {
+					@folderActionsItem("restore-folder", accountID, folder.ID, folder.Name, false, nil) {
+						@icon.FolderOutput(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.restore_folder") }
+					}
+				}
+				if actions.Move {
+					@folderActionsItem("move-folder", accountID, folder.ID, folder.Name, false, nil) {
+						@icon.FolderInput(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.move_folder") }
+					}
+				}
+				if actions.Rename {
+					@folderActionsItem("rename-folder", accountID, folder.ID, folder.Name, false, nil) {
+						@icon.FolderPen(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.rename_folder") }
+					}
+				}
+				if actions.Delete {
+					@dropdownmenu.Separator()
+					@folderActionsItem("delete-folder", accountID, folder.ID, folder.Name, true, nil) {
+						@icon.FolderX(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "mail.folder_menu.delete_folder") }
+					}
+				}
+			}
+		} else {
+			// Keeps the names of the folders around it in line.
+			<span class="size-7 shrink-0" aria-hidden="true"></span>
+		}
+	</div>
+}
+
+// folderKeep is how much of the account's mail is kept on the server and
+// each folder's share of it, for the Folders dialog's rows. Folders is nil
+// when the level keeps only what is opened.
+type folderKeep struct {
+	Level   models.KeepContent
+	Folders map[string]models.FolderKept
+}
+
+func folderKeepFor(data models.FoldersData) folderKeep {
+	return folderKeep{Level: data.KeepContent, Folders: data.FolderKept}
+}
+
+// folder gives a folder's share, and whether its row shows it: not for a
+// view such as Starred, which keeps nothing of its own.
+func (k folderKeep) folder(folder models.Folder) (models.FolderKept, bool) {
+	kept, ok := k.Folders[folder.ID]
+	return kept, ok && folder.Role != "starred" && folder.Role != "scheduled"
+}
+
+// folderKeptText is how much of a folder's mail is kept, or that it isn't,
+// on its row and in its menu.
+func folderKeptText(ctx context.Context, folder models.Folder, kept models.FolderKept) string {
+	switch {
+	case !models.FolderKeepsContent(folder.Role, folder.SharedRole, kept.Choice):
+		return i18n.T(ctx, "settings.folders.not_kept")
+	case kept.Kept >= kept.Wanted:
+		return i18n.T(ctx, "settings.folders.kept_all")
+	}
+	return i18n.T(ctx, "settings.folders.kept_count", "kept", i18n.Number(ctx, kept.Kept), "wanted", i18n.Number(ctx, kept.Wanted))
+}
+
+// folderKeptPercent is how much of a folder's wanted mail is kept, by size.
+func folderKeptPercent(kept models.FolderKept) int {
+	return keepContentPercent(storage.KeptContentProgress{Kept: kept.Kept, Wanted: kept.Wanted, KeptBytes: kept.KeptBytes, WantedBytes: kept.WantedBytes})
+}
+
+// folderKeptMark marks a folder row's count at a glance: a check when all
+// of its mail is kept, a dash when it is left out, and a dashed circle while
+// some of it is still to be downloaded.
+templ folderKeptMark(folder models.Folder, kept models.FolderKept) {
+	if !models.FolderKeepsContent(folder.Role, folder.SharedRole, kept.Choice) {
+		@icon.Minus(icon.Props{Class: "size-3 shrink-0"})
+	} else if kept.Kept >= kept.Wanted {
+		@icon.Check(icon.Props{Class: "size-3 shrink-0"})
+	} else {
+		@icon.CircleDashed(icon.Props{Class: "size-3 shrink-0"})
+	}
+}
+
+// keepContentWindow names how far back a level keeps mail, for the Folders
+// dialog: "the last 90 days" or "everything".
+func keepContentWindow(ctx context.Context, level models.KeepContent) string {
+	if days := level.Days(); days > 0 {
+		return i18n.T(ctx, "settings.folders.keep_window_days", "days", i18n.Number(ctx, days))
+	}
+	return i18n.T(ctx, "settings.folders.keep_window_all")
+}
+
+// foldersKeepContentNote says, above the folders, how much of the account's
+// mail is kept on the server, which is why the rows show what is kept, with
+// a way to change it. Gmail's labels aren't folders, so on Gmail it says
+// what is left out instead.
+templ foldersKeepContentNote(data models.FoldersData) {
+	<div class="flex flex-col gap-2 rounded-lg border border-border/60 bg-background/40 px-3 py-2 sm:flex-row sm:items-center" data-folders-keep-content>
+		<span class="flex min-w-0 flex-1 items-start gap-2 text-xs leading-relaxed text-muted-foreground">
+			@icon.HardDriveDownload(icon.Props{Class: "mt-0.5 size-3.5 shrink-0"})
+			if data.Account.Provider == "gmail" {
+				{ i18n.T(ctx, "settings.folders.keep_note_gmail", "window", keepContentWindow(ctx, data.KeepContent)) }
+			} else {
+				{ i18n.T(ctx, "settings.folders.keep_note", "window", keepContentWindow(ctx, data.KeepContent)) }
+			}
+		</span>
+		@button.Button(button.Props{
+			Variant: button.VariantOutline,
+			Class:   "h-7 shrink-0 self-start px-2.5 text-xs sm:self-auto",
+			Attributes: templ.Attributes{
+				"hx-get":    fmt.Sprintf("/api/accounts/%s/keep-content/manage", data.Account.ID),
+				"hx-target": "#edit-account-container",
+				"hx-swap":   "innerHTML",
+			},
+		}) {
+			{ i18n.T(ctx, "settings.folders.keep_change") }
+		}
+	</div>
+}
+
+// folderKeepItem includes a folder's mail in what its account keeps on the
+// server, or leaves it out, under a heading that names how much the account
+// keeps. It is the menu's checkbox item drawn with a switch instead of a
+// check mark; the switch only shows the state, so a click anywhere on the
+// item changes it.
+// Changing it redraws the panel with the new counts.
+templ folderKeepItem(accountID string, folder models.Folder, kept models.FolderKept, level models.KeepContent) {
+	{{ included := models.FolderKeepsContent(folder.Role, folder.SharedRole, kept.Choice) }}
+	{{ next := "on" }}
+	if included {
+		{{ next = "off" }}
+	}
+	@dropdownmenu.Label(dropdownmenu.LabelProps{Class: "text-[10px] uppercase tracking-wider text-muted-foreground"}) {
+		{ i18n.T(ctx, "settings.folders.keep_menu_label", "window", keepContentWindow(ctx, level)) }
+	}
+	<div class="space-y-1.5 px-2 pb-1.5 text-xs text-muted-foreground" data-folder-kept={ folder.ID }>
+		<p>{ folderKeptText(ctx, folder, kept) }</p>
+		if included && kept.Kept < kept.Wanted {
+			@progress.Progress(progress.Props{Value: folderKeptPercent(kept), Size: progress.SizeSm, Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "settings.keep_content.progress_label")}})
+			<p>{ i18n.T(ctx, "settings.keep_content.progress_size", "kept", formatMailboxBytes(ctx, kept.KeptBytes), "wanted", formatMailboxBytes(ctx, kept.WantedBytes)) }</p>
+		}
+	</div>
+	@dropdownmenu.CheckboxItem(dropdownmenu.CheckboxItemProps{
+		Class:          "justify-between gap-4 whitespace-nowrap pr-2 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden",
+		DefaultChecked: included,
+		Attributes: templ.Attributes{
+			"hx-post":                  fmt.Sprintf("/api/accounts/%s/folders/%s/keep-content", accountID, folder.ID),
+			"hx-vals":                  fmt.Sprintf(`{"keep": %q}`, next),
+			"hx-target":                "#folders-panel",
+			"hx-swap":                  "outerHTML",
+			"data-folder-keep-content": folder.ID,
+		},
+	}) {
+		{ i18n.T(ctx, "settings.folders.keep_include") }
+		<span class="pointer-events-none flex" aria-hidden="true">
+			@switchcomp.Switch(switchcomp.Props{Size: switchcomp.SizeSm, DefaultChecked: included, Attributes: templ.Attributes{"tabindex": "-1"}})
+		</span>
+	}
+}
+
+// folderHiddenInSidebar reports whether the user hid the folder from the
+// sidebar. Special folders always show, whatever was saved for them before.
+func folderHiddenInSidebar(folder models.Folder) bool {
+	return folder.Role == "custom" && folder.Hidden
+}
+
+// folderHiddenMark is the eye-off beside a folder or label hidden from the
+// sidebar, with why as its name.
+templ folderHiddenMark(why string) {
+	<span class="flex size-5 shrink-0 items-center justify-center text-muted-foreground" title={ why } role="img" aria-label={ why } data-folder-hidden-mark>
+		@icon.EyeOff(icon.Props{Class: "size-3.5"})
+	</span>
+}
+
+// folderVisibilityItem hides a folder ("folder") or a tag ("tag", with its
+// data-tag-appearance in attrs) from the sidebar, or shows a hidden one
+// again.
+templ folderVisibilityItem(kind, accountID, id, name string, hidden bool, attrs templ.Attributes) {
+	if hidden {
+		@folderActionsItem("show-"+kind, accountID, id, name, false, attrs) {
+			@icon.Eye(icon.Props{Class: "size-3.5"})
+			{ i18n.T(ctx, "mail.folder_menu.show_in_sidebar") }
+		}
+	} else {
+		@folderActionsItem("hide-"+kind, accountID, id, name, false, attrs) {
+			@icon.EyeOff(icon.Props{Class: "size-3.5"})
+			{ i18n.T(ctx, "mail.folder_menu.hide_from_sidebar") }
+		}
+	}
+}
+
+// folderActionsMenu holds a folder's or a label's actions under one
+// button, as the account cards hold theirs, so the row keeps its room for
+// the name. name is the folder's name as the row shows it. The button's
+// hover is a shade over the row's own hover color, so it shows on a row
+// under the pointer, and stays while its menu is open.
+templ folderActionsMenu(id, name string) {
+	<div class="contents">
+		@dropdownmenu.DropdownMenu(dropdownmenu.Props{ID: "folder-actions-menu-" + id}) {
+			<button { dropdownmenu.Trigger(ctx)... }
+				class="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground data-popup-open:bg-foreground/10 data-popup-open:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+				title={ i18n.T(ctx, "settings.folders.more_actions", "name", name) }
+				aria-label={ i18n.T(ctx, "settings.folders.more_actions", "name", name) }
+				data-folder-actions-trigger
+			>
+				@icon.EllipsisVertical(icon.Props{Class: "size-4"})
+			</button>
+			@dropdownmenu.Content(dropdownmenu.ContentProps{Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd, Class: "mobile-sheet " + fitMenuWidth + " normal-case tracking-normal"}) {
+				{ children... }
+			}
+		}
+	</div>
+}
+
+// folderActionsItem runs one of the sidebar's folder actions on a folder or
+// label (manageFolderAction, app.js), named with the sidebar menu's words.
+templ folderActionsItem(action, accountID, id, name string, destructive bool, attrs templ.Attributes) {
+	@dropdownmenu.Item(dropdownmenu.ItemProps{
+		Class:      folderActionsItemClass(destructive),
+		Attributes: folderActionsItemAttributes(action, accountID, id, name, attrs),
+	}) {
+		{ children... }
+	}
+}

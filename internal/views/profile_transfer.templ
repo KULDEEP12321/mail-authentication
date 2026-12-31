@@ -1,0 +1,422 @@
+package views
+
+import (
+	"kuldeep/internal/i18n"
+	"context"
+	"strconv"
+
+	"kuldeep/components/checkbox"
+	"kuldeep/components/icon"
+	"kuldeep/components/radiogroup"
+	"kuldeep/internal/models"
+	"kuldeep/internal/providers"
+)
+
+// ProfileImportAccount is one account in a profile being imported. Status is
+// "new", "exists" or "unsupported".
+type ProfileImportAccount struct {
+	Ref      string
+	Email    string
+	Name     string
+	Provider string
+	Color    string
+	Status   string
+	// CanReplace is set for an account already connected the same way,
+	// whose settings the profile can replace.
+	CanReplace bool
+	// Needs are the logins the account will wait for once imported.
+	Needs []string
+}
+
+// ProfileImportContactConflict is a contact in the profile that looks like
+// one already in Kuldeep. ByEmail is set when they share an email address, so
+// both cannot be kept.
+type ProfileImportContactConflict struct {
+	Index          int
+	Name           string
+	Detail         string
+	ExistingName   string
+	ExistingDetail string
+	ByEmail        bool
+	Default        string
+}
+
+type ProfileImportPreviewData struct {
+	// Profile is the uploaded file, sent back with the chosen sections.
+	Profile        string
+	ExportedAt     string
+	HasPreferences bool
+	Signatures     []string
+	Contacts       int
+	Conflicts      []ProfileImportContactConflict
+	Accounts       []ProfileImportAccount
+	// MailRules are the profile's mail rules as importing them would add
+	// them (in Import), among the user's accounts and the ones the profile
+	// adds; nil when it has none.
+	MailRules *models.MailRulesData
+}
+
+type ProfileImportResultData struct {
+	Accounts         []string
+	AccountsReplaced []string
+	AccountFailures  []string
+	// AccountsKeptServers are accounts whose settings weren't replaced
+	// because the profile names other servers.
+	AccountsKeptServers []string
+	Signatures       int
+	Contacts         int
+	ContactsReplaced int
+	ContactsSkipped  int
+	Preferences      bool
+	// Rules says what importing the mail rules added, or why none were.
+	Rules string
+}
+
+const profileButtonClass = "inline-flex h-8 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-input bg-background px-3 text-xs font-medium transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+
+const profilePrimaryButtonClass = "inline-flex h-8 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50"
+
+templ ProfileImportUploadForm(message string) {
+	@dataDialogScroll("pb-6") {
+		@dataFileUploadForm(dataFileUpload{
+			Post: "/api/profile/import/preview", Target: "#profile-import-panel", Swap: "innerHTML",
+			InputID: "profile-import-file", Name: "profile", Label: i18n.T(ctx, "transfer.profile.file"), Message: message,
+		})
+	}
+}
+
+// dataFileUpload is a form that sends one JSON file to be looked at before
+// anything in it is imported, as the profile and rules imports do: Post
+// gets the file as Name, and its answer replaces Target as Swap says.
+// Message says why the last file sent can't be imported.
+type dataFileUpload struct {
+	Post, Target, Swap string
+	InputID, Name      string
+	Label, Message     string
+}
+
+templ dataFileUploadForm(upload dataFileUpload) {
+	<form
+		hx-post={ upload.Post }
+		hx-encoding="multipart/form-data"
+		hx-target={ upload.Target }
+		hx-swap={ upload.Swap }
+		class="space-y-1.5"
+	>
+		<label for={ upload.InputID } class="block text-sm font-medium text-foreground">{ upload.Label }</label>
+		<div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+			<input id={ upload.InputID } type="file" name={ upload.Name } accept=".json,application/json" required class="profile-file-input block h-8 w-full min-w-0 flex-1 rounded-md border border-input bg-background p-[3px] text-xs text-foreground file:mr-3 file:h-full file:cursor-pointer file:rounded file:border-0 file:bg-primary file:px-3 file:text-xs file:font-medium file:text-primary-foreground hover:file:bg-primary/90"/>
+			<button type="submit" class={ profileButtonClass }>
+				@icon.Upload(icon.Props{Class: "size-3.5"})
+				{ i18n.T(ctx, "transfer.profile.review") }
+			</button>
+		</div>
+		if upload.Message != "" {
+			<p class="text-xs text-destructive" role="alert" data-profile-import-error>{ upload.Message }</p>
+		}
+	</form>
+}
+
+func profileImportStatusLabel(ctx context.Context, status string) string {
+	switch status {
+	case "exists":
+		return i18n.T(ctx, "transfer.profile.status.exists")
+	case "unsupported":
+		return i18n.T(ctx, "transfer.profile.status.unsupported")
+	default:
+		return i18n.T(ctx, "transfer.profile.status.new")
+	}
+}
+
+func profileImportStatusDescription(ctx context.Context, account ProfileImportAccount) string {
+	switch account.Status {
+	case "exists":
+		if account.Provider == providers.ProviderDAV {
+			return i18n.T(ctx, "transfer.profile.exists_dav")
+		}
+		if account.CanReplace {
+			return i18n.T(ctx, "transfer.profile.exists_replace")
+		}
+		return i18n.T(ctx, "transfer.profile.exists_other")
+	case "unsupported":
+		return i18n.T(ctx, "transfer.profile.unsupported", "provider", accountProviderName(account.Provider))
+	}
+	switch {
+	case account.Provider == "gmail" || account.Provider == "outlook":
+		return i18n.T(ctx, "transfer.profile.added_sign_in")
+	case len(account.Needs) > 1:
+		return i18n.T(ctx, "transfer.profile.added_passwords", "logins", reconnectLoginNames(ctx, account.Needs))
+	}
+	return i18n.T(ctx, "transfer.profile.added_password")
+}
+
+templ ProfileImportPreview(data ProfileImportPreviewData) {
+	<form
+		hx-post="/api/profile/import"
+		hx-target="#profile-import-panel"
+		hx-swap="innerHTML"
+		class={ dataDialogFormClass }
+		data-profile-import-preview
+	>
+		@dataDialogScroll("space-y-5 pb-4") {
+			<textarea name="profile" hidden>{ data.Profile }</textarea>
+			if data.ExportedAt != "" {
+				<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "transfer.profile.exported_at", "date", data.ExportedAt) }</p>
+			}
+			<div class="space-y-3">
+				if data.HasPreferences {
+					@profileImportSection("preferences", i18n.T(ctx, "transfer.profile.preferences"), i18n.T(ctx, "transfer.profile.preferences_detail"), true)
+				}
+				if len(data.Signatures) > 0 {
+					@profileImportSection("signatures", i18n.N(ctx, "transfer.profile.signatures", len(data.Signatures)), profileSignatureNames(ctx, data.Signatures), true)
+				}
+				if data.Contacts > 0 {
+					@profileImportSection("contacts", i18n.N(ctx, "transfer.profile.contacts", data.Contacts), profileContactsDescription(ctx, data), true)
+				}
+				if data.MailRules != nil {
+					@profileImportSection("mail_rules", i18n.N(ctx, "transfer.profile.rules", len(data.MailRules.Import.Rules)), i18n.T(ctx, "transfer.profile.rules_detail"), true)
+				}
+			</div>
+			if data.MailRules != nil {
+				@profileMailRules(*data.MailRules)
+			}
+			if len(data.Conflicts) > 0 {
+				@profileContactConflicts(data.Conflicts)
+			}
+			if len(data.Accounts) > 0 {
+				<div class="space-y-2">
+					<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "transfer.profile.accounts") }</p>
+					for _, account := range data.Accounts {
+						<div class={ "flex flex-wrap items-start gap-3 rounded-lg border border-border/60 bg-background/40 p-3", templ.KV("opacity-60", account.Status != "new" && !account.CanReplace) } data-profile-import-account={ account.Email }>
+							if account.CanReplace {
+								@profileAccountSummary(account)
+								@profileConflictChoices("account_action:"+account.Ref, "skip", false, i18n.T(ctx, "transfer.profile.replace_settings"))
+							} else {
+								<label class="flex min-w-0 flex-1 items-start gap-3">
+									@checkbox.Checkbox(checkbox.Props{Name: "account", Value: account.Ref, DefaultChecked: account.Status == "new", Disabled: account.Status != "new"})
+									@profileAccountSummary(account)
+								</label>
+							}
+						</div>
+					}
+				</div>
+			}
+		}
+		@dataDialogFooter() {
+			<button type="button" class={ profileButtonClass } hx-get="/api/profile/import/upload" hx-target="#profile-import-panel" hx-swap="innerHTML">
+				{ i18n.T(ctx, "common.cancel") }
+			</button>
+			<button type="submit" class={ profilePrimaryButtonClass } data-profile-import-submit>
+				@icon.Upload(icon.Props{Class: "size-3.5"})
+				{ i18n.T(ctx, "transfer.profile.import_button") }
+			</button>
+		}
+	</form>
+}
+
+func profileContactsDescription(ctx context.Context, data ProfileImportPreviewData) string {
+	if len(data.Conflicts) == 0 {
+		return i18n.T(ctx, "transfer.profile.contacts_added")
+	}
+	return i18n.T(ctx, "transfer.profile.contacts_added_conflicts")
+}
+
+// profileConflictChoices lets the person skip something that is already in
+// Kuldeep, replace it, or keep both when that is possible.
+templ profileConflictChoices(name string, selected string, keepBoth bool, replaceLabel string) {
+	@profileConflictChoiceGroup() {
+		@profileConflictChoice(name, "skip", i18n.T(ctx, "transfer.profile.skip"), selected)
+		@profileConflictChoice(name, "replace", replaceLabel, selected)
+		if keepBoth {
+			@profileConflictChoice(name, "add", i18n.T(ctx, "transfer.profile.keep_both"), selected)
+		}
+	}
+}
+
+// profileConflictChoiceGroup holds the choices for one thing already in
+// Kuldeep, at the right of its row on wider screens.
+templ profileConflictChoiceGroup() {
+	@radiogroup.RadioGroup(radiogroup.Props{Class: "flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground sm:ml-auto", Attributes: templ.Attributes{"data-profile-conflict-choices": ""}}) {
+		{ children... }
+	}
+}
+
+templ profileConflictChoice(name string, value string, label string, selected string) {
+	<label class="inline-flex cursor-pointer items-center gap-1.5">
+		@radiogroup.Item(radiogroup.ItemProps{Name: name, Value: value, Checked: selected == value, Attributes: templ.Attributes{"data-profile-conflict-choice": value}})
+		<span>{ label }</span>
+	</label>
+}
+
+// profileMailRules lists the profile's mail rules as the Rules import lists
+// a rules file's, with the same choices for those whose name is taken.
+templ profileMailRules(data models.MailRulesData) {
+	<div class="space-y-2" data-profile-mail-rules>
+		<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "transfer.profile.rules_heading") }</p>
+		<ul class="max-h-80 space-y-2 overflow-y-auto">
+			for _, item := range data.Import.Rules {
+				@mailRulesImportRow(data, item)
+			}
+		</ul>
+	</div>
+}
+
+templ profileContactConflicts(conflicts []ProfileImportContactConflict) {
+	<div class="space-y-2" data-profile-contact-conflicts>
+		<div class="flex flex-wrap items-end justify-between gap-2">
+			<div>
+				<p class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.N(ctx, "transfer.profile.conflicts", len(conflicts)) }</p>
+				<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "transfer.profile.conflicts_note") }</p>
+			</div>
+			<span class="flex items-center gap-2 text-xs text-muted-foreground">
+				{ i18n.T(ctx, "transfer.profile.for_all") }
+				<button type="button" class={ profileButtonClass } data-on-click='["setProfileConflictChoices", "$this", "skip"]'>{ i18n.T(ctx, "transfer.profile.skip") }</button>
+				<button type="button" class={ profileButtonClass } data-on-click='["setProfileConflictChoices", "$this", "replace"]'>{ i18n.T(ctx, "transfer.profile.replace") }</button>
+			</span>
+		</div>
+		<div class="max-h-80 space-y-2 overflow-y-auto">
+			for _, conflict := range conflicts {
+				<div class="flex flex-wrap items-center gap-3 rounded-lg border border-border/60 bg-background/40 p-3" data-profile-contact-conflict={ strconv.Itoa(conflict.Index) }>
+					<div class="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+						<div class="min-w-0">
+							<p class="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{ i18n.T(ctx, "transfer.profile.in_profile") }</p>
+							<p class="truncate text-sm font-medium text-foreground">{ conflict.Name }</p>
+							if conflict.Detail != "" {
+								<p class="truncate text-xs text-muted-foreground">{ conflict.Detail }</p>
+							}
+						</div>
+						<div class="min-w-0">
+							<p class="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{ profileConflictExistingLabel(ctx, conflict) }</p>
+							<p class="truncate text-sm font-medium text-foreground">{ conflict.ExistingName }</p>
+							if conflict.ExistingDetail != "" {
+								<p class="truncate text-xs text-muted-foreground">{ conflict.ExistingDetail }</p>
+							}
+						</div>
+					</div>
+					@profileConflictChoices("contact_action:"+strconv.Itoa(conflict.Index), conflict.Default, !conflict.ByEmail, i18n.T(ctx, "transfer.profile.replace"))
+				</div>
+			}
+		</div>
+	</div>
+}
+
+func profileConflictExistingLabel(ctx context.Context, conflict ProfileImportContactConflict) string {
+	if conflict.ByEmail {
+		return i18n.T(ctx, "transfer.profile.same_email")
+	}
+	return i18n.T(ctx, "transfer.profile.same_name")
+}
+
+templ profileAccountSummary(account ProfileImportAccount) {
+	<div class="account-color-marker size-5 shrink-0" style={ accountColorStyle(account.Color) }></div>
+	<span class="min-w-0 flex-1">
+		<span class="flex min-w-0 items-center gap-2">
+			<span class="truncate text-sm font-medium text-foreground">{ profileAccountLabel(account) }</span>
+			<span class="inline-flex shrink-0 items-center gap-1 rounded-md border border-border/70 bg-muted/35 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+				@AccountProviderIcon(account.Provider, "size-3 shrink-0")
+				{ accountProviderName(account.Provider) }
+			</span>
+		</span>
+		if account.Name != "" && account.Email != "" && account.Name != account.Email {
+			<span class="block truncate text-xs text-muted-foreground">{ account.Email }</span>
+		}
+		<span class="mt-1 block text-xs text-muted-foreground">
+			<span class="font-medium">{ profileImportStatusLabel(ctx, account.Status) }.</span>
+			{ profileImportStatusDescription(ctx, account) }
+		</span>
+	</span>
+}
+
+templ profileImportSection(name string, title string, description string, checked bool) {
+	<label class="flex items-start gap-3 rounded-lg border border-border/60 bg-background/40 p-3" data-profile-import-section={ name }>
+		@checkbox.Checkbox(checkbox.Props{Name: name, Value: "1", DefaultChecked: checked})
+		<span class="min-w-0">
+			<span class="block text-sm font-medium text-foreground">{ title }</span>
+			<span class="mt-0.5 block text-xs text-muted-foreground leading-relaxed">{ description }</span>
+		</span>
+	</label>
+}
+
+func profileSignatureNames(ctx context.Context, names []string) string {
+	const shown = 4
+	if len(names) <= shown {
+		return settingsJoinAnd(ctx, names)
+	}
+	return settingsJoinAnd(ctx, append(append([]string{}, names[:shown]...), i18n.T(ctx, "transfer.profile.more", "count", len(names)-shown)))
+}
+
+func profileAccountLabel(account ProfileImportAccount) string {
+	if account.Name != "" {
+		return account.Name
+	}
+	return account.Email
+}
+
+templ ProfileImportResult(result ProfileImportResultData) {
+	<div class={ dataDialogFormClass } data-profile-import-result>
+		@dataDialogScroll("space-y-4 pb-4") {
+			<div class="flex items-start gap-2.5">
+				@icon.CircleCheck(icon.Props{Class: "mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"})
+				<div class="min-w-0 space-y-1 text-sm text-foreground">
+					<p class="font-medium">{ i18n.T(ctx, "transfer.profile.imported") }</p>
+					<ul class="space-y-0.5 text-xs text-muted-foreground">
+						if result.Preferences {
+							<li>{ i18n.T(ctx, "transfer.profile.result.preferences") }</li>
+						}
+						if result.Signatures > 0 {
+							<li>{ i18n.N(ctx, "transfer.profile.result.signatures", result.Signatures) }</li>
+						}
+						if result.Contacts > 0 {
+							<li>{ i18n.N(ctx, "transfer.profile.result.contacts", result.Contacts) }</li>
+						}
+						if result.ContactsReplaced > 0 {
+							<li>{ i18n.N(ctx, "transfer.profile.result.replaced", result.ContactsReplaced) }</li>
+						}
+						if result.ContactsSkipped > 0 {
+							<li>{ i18n.N(ctx, "transfer.profile.result.skipped", result.ContactsSkipped) }</li>
+						}
+						if result.Rules != "" {
+							<li data-profile-import-rules>{ result.Rules }</li>
+						}
+						if len(result.Accounts) > 0 {
+							<li>{ i18n.N(ctx, "transfer.profile.result.accounts", len(result.Accounts), "accounts", settingsJoinAnd(ctx, result.Accounts)) }</li>
+						}
+						if len(result.AccountsReplaced) > 0 {
+							<li>{ i18n.T(ctx, "transfer.profile.result.settings_replaced", "accounts", settingsJoinAnd(ctx, result.AccountsReplaced)) }</li>
+						}
+					</ul>
+				</div>
+			</div>
+			if len(result.AccountFailures) > 0 {
+				<div class="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive" role="alert">
+					@icon.TriangleAlert(icon.Props{Class: "mt-0.5 size-3.5 shrink-0"})
+					<p>{ profileAccountFailureMessage(ctx, result.AccountFailures) }</p>
+				</div>
+			}
+			if len(result.AccountsKeptServers) > 0 {
+				<div class="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive" role="alert">
+					@icon.TriangleAlert(icon.Props{Class: "mt-0.5 size-3.5 shrink-0"})
+					<p>{ i18n.N(ctx, "transfer.profile.result.servers_kept", len(result.AccountsKeptServers), "accounts", settingsJoinAnd(ctx, result.AccountsKeptServers)) }</p>
+				</div>
+			}
+		}
+		@dataDialogFooter() {
+			<button type="button" class={ profileButtonClass } hx-get="/api/profile/import/upload" hx-target="#profile-import-panel" hx-swap="innerHTML">
+				{ i18n.T(ctx, "transfer.profile.import_another") }
+			</button>
+			if len(result.Accounts) > 0 {
+				<a href="/settings/accounts" class={ profilePrimaryButtonClass }>
+					{ i18n.T(ctx, "transfer.profile.go_accounts") }
+				</a>
+			} else if result.Preferences {
+				<a href="/settings/export-import" class={ profilePrimaryButtonClass }>
+					{ i18n.T(ctx, "transfer.profile.reload") }
+				</a>
+			}
+		}
+	</div>
+}
+
+func profileAccountFailureMessage(ctx context.Context, emails []string) string {
+	return i18n.N(ctx, "transfer.profile.result.failures", len(emails), "accounts", settingsJoinAnd(ctx, emails))
+}

@@ -1,0 +1,315 @@
+package views
+
+import (
+	"strings"
+
+	"kuldeep/components/button"
+	"kuldeep/components/combobox"
+	"kuldeep/components/dialog"
+	"kuldeep/components/icon"
+	"kuldeep/components/radiogroup"
+	"kuldeep/internal/authz"
+	"kuldeep/internal/i18n"
+)
+
+// AdminAdministratorsPath lists the console's administrators.
+const AdminAdministratorsPath = "/admin/administrators"
+
+// AdminAdministratorsData is the Administrators page: everyone who runs
+// this Kuldeep, with how they sign in, and what the page is showing over the
+// list.
+type AdminAdministratorsData struct {
+	Administrators []AdminAdministratorData
+	// Invitation is the invitation dialog's state; it always invites an
+	// administrator from here.
+	Invitation AdminUsersData
+	Dialog          *AdminUserDialog
+	Result          *AdminUserInvitationData
+	CredentialReset *AdminUserCredentialResetData
+	// StepUpRequired is a session that must verify again before a change.
+	StepUpRequired bool
+}
+
+// AdminAdministratorData is one administrator: their row on the Users
+// list, which the actions menu is drawn from, and how they sign in.
+type AdminAdministratorData struct {
+	User              AdminUserData
+	HasSecondFactor   bool
+	Passkeys          int
+	RecoveryCodesLeft int
+	WorkingSessions   int
+	// Role is their role and the groups it's limited to.
+	Role AdminRoleData
+}
+
+templ AdminAdministratorsPage(data AdminAdministratorsData, verification ...AdminSecurityVerificationData) {
+	<div
+		class="flex-1 flex flex-col min-w-0 overflow-hidden"
+		data-admin-administrators
+		if adminSecurityVerificationValue(verification).Required {
+			hx-headers={ adminVerificationOnPageHeaders }
+		}
+	>
+		<div class="flex-1 overflow-y-auto">
+			<div class="max-w-6xl px-6 py-8 lg:px-8 lg:py-10">
+				@adminPageHeader(adminPageHeaderProps{Title: i18n.T(ctx, "admin.nav.administrators"), Description: i18n.T(ctx, "admin.administrators.description"), Actions: adminAdministratorsHeaderActions()})
+				@AdminUserInvitationDialog(data.Invitation)
+				if data.Result != nil {
+					@AdminUserInvitationResultDialog(data.Result)
+				}
+				if data.CredentialReset != nil {
+					@AdminUserCredentialResetResultDialog(data.CredentialReset)
+				}
+				<div id={ adminUserDialogSlotID }>
+					if data.Dialog != nil {
+						@AdminUserActionDialog(*data.Dialog)
+					}
+				</div>
+				@adminSection(adminSectionProps{ID: "admin-administrators-heading", Title: i18n.T(ctx, "admin.administrators.heading"), Aside: adminSectionNote(i18n.N(ctx, "admin.administrators.count", len(data.Administrators), "count", i18n.Number(ctx, len(data.Administrators))))}) {
+					<div class="overflow-x-auto">
+						<table class="w-full min-w-[64rem] text-left text-sm">
+							<thead class="bg-muted/45 text-xs font-semibold text-muted-foreground">
+								<tr>
+									<th scope="col" class="px-4 py-3">{ i18n.T(ctx, "admin.administrators.col.administrator") }</th>
+									<th scope="col" class="px-4 py-3">{ i18n.T(ctx, "admin.role.column") }</th>
+									<th scope="col" class="px-4 py-3">{ i18n.T(ctx, "admin.col.status") }</th>
+									<th scope="col" class="px-4 py-3">{ i18n.T(ctx, "admin.user.methods") }</th>
+									<th scope="col" class="px-4 py-3">{ i18n.T(ctx, "admin.col.last_sign_in") }</th>
+									<th scope="col" class="px-4 py-3">{ i18n.T(ctx, "admin.user.sessions") }</th>
+									<th scope="col" class="px-4 py-3 text-right">{ i18n.T(ctx, "admin.col.actions") }</th>
+								</tr>
+							</thead>
+							<tbody class="divide-y divide-border">
+								for _, administrator := range data.Administrators {
+									@adminAdministratorRow(administrator)
+								}
+							</tbody>
+						</table>
+					</div>
+				}
+				<p class="mt-4 text-xs leading-relaxed text-muted-foreground">{ i18n.T(ctx, "admin.administrators.note") }</p>
+			</div>
+		</div>
+	</div>
+	@AdminSecurityVerificationDialog(adminSecurityVerificationValue(verification))
+}
+
+templ adminAdministratorsHeaderActions() {
+	if AdminCan(ctx, authz.AdminsManage) {
+		@button.Button(button.Props{Attributes: dialog.TriggerFor("admin-user-invitation-dialog")}) {
+			@icon.UserPlus(icon.Props{Class: "size-4"})
+			{ i18n.T(ctx, "admin.administrators.invite") }
+		}
+	}
+}
+
+templ adminAdministratorRow(administrator AdminAdministratorData) {
+	{{ user := administrator.User }}
+	<tr class="bg-background/35 align-top hover:bg-accent/35" data-admin-administrator>
+		<td class="px-4 py-3">
+			<div class="flex flex-wrap items-center gap-2">
+				<a href={ templ.SafeURL(AdminUserPagePath(user.ID, AdminUserTabOverview, AdminAdministratorsPath)) } class="whitespace-nowrap font-semibold text-foreground hover:underline">{ adminUserUsername(ctx, user.Username) }</a>
+				if user.Current {
+					@adminTag(adminToneInfo) {
+						{ i18n.T(ctx, "admin.users.you") }
+					}
+				}
+			</div>
+		</td>
+		<td class="px-4 py-3">
+			@adminAdministratorRoleCell(administrator.Role)
+		</td>
+		<td class="px-4 py-3">
+			@adminUserStatusBadge(user)
+			@adminUserResetRequested(user)
+			if user.Status == "pending" && user.InvitationState != "" {
+				<p class="mt-2">
+					@adminBadge(adminUserInvitationTone(user.InvitationState)) {
+						{ adminUserInvitationStateLabel(ctx, user.InvitationState) }
+					}
+				</p>
+				if user.InvitationExpiresAt != nil {
+					<p class="mt-1 whitespace-nowrap text-xs text-muted-foreground">
+						if user.InvitationState == "active" {
+							{ i18n.T(ctx, "admin.invite.expires", "date", adminUserDate(ctx, user.InvitationExpiresAt)) }
+						} else {
+							{ i18n.T(ctx, "admin.invite.expired_at", "date", adminUserDate(ctx, user.InvitationExpiresAt)) }
+						}
+					</p>
+				}
+			}
+		</td>
+		<td class="px-4 py-3">
+			if user.Status == "pending" {
+				<span class="text-xs text-muted-foreground">—</span>
+			} else {
+				<div class="flex flex-col items-start gap-1.5">
+					if administrator.HasSecondFactor {
+						@adminBadge(adminToneSuccess) {
+							{ i18n.T(ctx, "admin.user.authenticator_app") }
+						}
+					} else {
+						@adminBadge(adminToneWarning, templ.Attributes{"data-admin-administrator-no-2fa": ""}) {
+							{ i18n.T(ctx, "admin.administrators.no_second_factor") }
+						}
+					}
+					<p class="whitespace-nowrap text-xs text-muted-foreground">
+						{ i18n.N(ctx, "admin.user.passkey_count", administrator.Passkeys, "count", i18n.Number(ctx, administrator.Passkeys)) }
+						· { i18n.N(ctx, "admin.administrators.recovery_left", administrator.RecoveryCodesLeft, "count", i18n.Number(ctx, administrator.RecoveryCodesLeft)) }
+					</p>
+				</div>
+			}
+		</td>
+		<td class="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+			if user.LastSignInAt != nil {
+				{ adminUserDate(ctx, user.LastSignInAt) }
+			} else {
+				{ i18n.T(ctx, "admin.users.never_signed_in") }
+			}
+		</td>
+		<td class="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+			if administrator.WorkingSessions == 0 {
+				{ i18n.T(ctx, "admin.user.no_sessions") }
+			} else {
+				<a href={ templ.SafeURL(AdminUserPagePath(user.ID, AdminUserTabSessions, AdminAdministratorsPath)) } class="font-medium text-primary hover:underline">
+					{ i18n.N(ctx, "admin.user.session_count", administrator.WorkingSessions, "count", i18n.Number(ctx, administrator.WorkingSessions)) }
+				</a>
+			}
+		</td>
+		<td class="px-4 py-3 text-right">
+			if entries := adminUserMenuEntries(ctx, user); len(entries) == 0 {
+				<span class="text-xs text-muted-foreground">—</span>
+			} else {
+				@adminUserActionsMenu(user, entries)
+			}
+		</td>
+	</tr>
+}
+
+// adminRoleFieldsProps are the role and groups fields of the invitation
+// and Change role dialogs. Groups are every group the role could be
+// limited to; Chosen is the role and groups picked now.
+type adminRoleFieldsProps struct {
+	ID     string
+	Chosen AdminRoleData
+	Groups []AdminGroupRef
+	// Roles are the roles offered; every role when there are none.
+	Roles []authz.Role
+}
+
+// offered is the roles the fields offer.
+func (p adminRoleFieldsProps) offered() []authz.Role {
+	if len(p.Roles) > 0 {
+		return p.Roles
+	}
+	return authz.Roles()
+}
+
+// adminRoleFields chooses an administrator's role and, for a role that can
+// be limited, the groups whose people it covers. The groups show only for
+// those roles (admin.js); the server ignores them for the others.
+templ adminRoleFields(p adminRoleFieldsProps) {
+	<fieldset class="space-y-3" data-admin-role-choice>
+		<legend class="mb-2 block text-sm font-semibold text-foreground">{ i18n.T(ctx, "admin.role.label") }</legend>
+		@radiogroup.RadioGroup(radiogroup.Props{Class: "space-y-3"}) {
+			for _, role := range p.offered() {
+				<label class="flex items-start gap-3 text-sm">
+					@radiogroup.Item(radiogroup.ItemProps{
+						ID: p.ID + "-" + string(role), Name: "admin_role", Value: string(role), Checked: string(role) == p.Chosen.Role, Class: "mt-0.5 shrink-0",
+						Attributes: templ.Attributes{"data-admin-role-scopable": adminBoolText(adminRoleScopable(string(role)))},
+					})
+					<span>
+						<span class="font-medium text-foreground">{ adminRoleName(ctx, string(role)) }</span>
+						<span class="mt-0.5 block text-xs text-muted-foreground">{ i18n.T(ctx, "admin.role."+string(role)+"_help") }</span>
+					</span>
+				</label>
+			}
+		}
+	</fieldset>
+	if len(p.Groups) > 0 {
+		<div class="space-y-1.5" data-admin-role-groups hidden?={ !adminRoleScopable(p.Chosen.Role) }>
+			<label for={ p.ID + "-groups" } class="block text-sm font-semibold text-foreground">{ i18n.T(ctx, "admin.role.groups") }</label>
+			// "Everyone" shows while no group is chosen.
+			@combobox.Combobox(combobox.Props{Name: "role_groups", Multiple: true, DefaultValues: adminRoleGroupIDs(p.Chosen), Items: adminRoleGroupItems(p.Groups, p.Chosen)}) {
+				@combobox.ChipsField(combobox.ChipsFieldProps{
+					ID: p.ID + "-groups", Placeholder: i18n.T(ctx, "admin.role.everyone"),
+					InputAttributes: templ.Attributes{"aria-describedby": p.ID + "-groups-help"},
+				})
+				@combobox.Content() {
+					@combobox.List() {
+						for _, group := range p.Groups {
+							@combobox.Item(combobox.ItemProps{Value: group.ID}) {
+								{ group.Name }
+							}
+						}
+					}
+				}
+			}
+			<p id={ p.ID + "-groups-help" } class="text-xs text-muted-foreground">{ i18n.T(ctx, "admin.role.groups_help") }</p>
+		</div>
+	}
+}
+
+func adminBoolText(value bool) string {
+	if value {
+		return "true"
+	}
+	return "false"
+}
+
+func adminAdministratorRoleDialogID(user AdminUserData) string {
+	return "admin-administrator-role-" + strings.NewReplacer("/", "-", " ", "-").Replace(user.ID)
+}
+
+// adminAdministratorRoleDialog changes another administrator's role: what
+// they have now, the role and groups to give them, and Confirm change.
+templ adminAdministratorRoleDialog(d AdminUserDialog) {
+	{{ user := d.User }}
+	@dialog.Dialog(dialog.Props{ID: adminAdministratorRoleDialogID(user), DefaultOpen: true}) {
+		@dialog.Content(dialog.ContentProps{Class: dataDialogContentClass + "sm:max-w-lg"}) {
+			@dialog.Header(dialog.HeaderProps{Class: "shrink-0 px-6 pt-6 pb-4"}) {
+				@dialog.Title() {
+					{ i18n.T(ctx, "admin.role.change_title", "user", adminUserUsername(ctx, user.Username)) }
+				}
+				@dialog.Description() {
+					{ i18n.T(ctx, "admin.role.change_detail") }
+				}
+			}
+			<form method="post" action={ user.RolePath } class={ dataDialogFormClass } data-step-up data-admin-role-form>
+				<input type="hidden" name="_csrf" value={ d.CSRFToken }/>
+				if user.ListPath != "" {
+					<input type="hidden" name="list" value={ user.ListPath }/>
+				}
+				@dataDialogScroll("space-y-5 pb-4") {
+					if d.Role.Role != "" {
+						<p class="rounded-md border border-border bg-muted/35 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground" data-admin-role-now>
+							{ i18n.T(ctx, "admin.role.now", "role", adminRoleName(ctx, d.Role.Role), "whose", adminRoleWhose(ctx, d.Role)) }
+						</p>
+					}
+					@adminRoleFields(adminRoleFieldsProps{ID: adminAdministratorRoleDialogID(user), Chosen: d.Role, Groups: d.Groups})
+				}
+				@dataDialogFooter() {
+					@button.Button(button.Props{Attributes: dialog.Close(ctx), Variant: button.VariantOutline}) {
+						{ i18n.T(ctx, "common.cancel") }
+					}
+					@button.Button(button.Props{Type: button.TypeSubmit}) {
+						{ i18n.T(ctx, "admin.role.confirm") }
+					}
+				}
+			</form>
+		}
+	}
+}
+
+// adminAdministratorRoleCell is an administrator's role in their row, and
+// whose people it covers.
+templ adminAdministratorRoleCell(role AdminRoleData) {
+	if role.Role == "" {
+		<span class="text-xs text-muted-foreground">—</span>
+	} else {
+		<div class="flex flex-col items-start gap-1" data-admin-administrator-role={ role.Role }>
+			<span class="whitespace-nowrap font-medium text-foreground">{ adminRoleName(ctx, role.Role) }</span>
+			<span class="text-xs text-muted-foreground">{ adminRoleWhose(ctx, role) }</span>
+		</div>
+	}
+}

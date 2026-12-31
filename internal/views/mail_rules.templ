@@ -1,0 +1,1353 @@
+package views
+
+import (
+	"kuldeep/internal/i18n"
+	"context"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"kuldeep/internal/mailrules"
+	"kuldeep/internal/models"
+
+	"kuldeep/components/badge"
+	"kuldeep/components/button"
+	"kuldeep/components/checkbox"
+	"kuldeep/components/dialog"
+	"kuldeep/components/dropdownmenu"
+	"kuldeep/utils"
+	"kuldeep/components/icon"
+	"kuldeep/components/input"
+	"kuldeep/components/progress"
+	"kuldeep/components/combobox"
+	selectcomp "kuldeep/components/select"
+	"kuldeep/components/skeleton"
+	switchcomp "kuldeep/components/switch"
+)
+
+// SettingsRulesTab loads the rules once the tab shows.
+// The card's heading is drawn with the page; only the list loads after it,
+// in the shape of rules, faded in only if it takes a while.
+templ SettingsRulesTab() {
+	<div class="mt-6 space-y-6">
+		<div class="settings-card bg-card rounded-lg border p-6 space-y-5">
+			<div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+				<div class="min-w-0">
+					<h3 class="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-1">{ i18n.T(ctx, "rules.title") }</h3>
+					<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "rules.intro") }</p>
+				</div>
+				// Wraps on phones rather than pushing past the card.
+				<div class="flex shrink-0 flex-wrap items-center gap-2 self-start">
+					// Every rule, as a file; the selection menu exports some.
+					<a
+						href={ templ.SafeURL(mailRulePath("/export")) }
+						download
+						class="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
+						data-mail-rules-export
+					>
+						@icon.Download(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "rules.export") }
+					</a>
+					<button
+						type="button"
+						class="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
+						hx-get={ mailRulePath("/import") }
+						hx-target="#mail-rule-dialog-container"
+						hx-swap="innerHTML"
+						data-mail-rules-import
+					>
+						@icon.Upload(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "rules.import") }
+					</button>
+					<button
+						type="button"
+						class="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-1.5 text-sm hover:bg-accent"
+						hx-get={ mailRulePath("/activity") }
+						hx-target="#mail-rule-dialog-container"
+						hx-swap="innerHTML"
+						data-mail-rule-activity
+					>
+						@icon.History(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "rules.activity") }
+					</button>
+					<button
+						type="button"
+						class="btn-skeuo inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold"
+						hx-get={ mailRulePath("/dialog?add=1") }
+						hx-target="#mail-rule-dialog-container"
+						hx-swap="innerHTML"
+						data-mail-rule-add
+					>
+						@icon.Plus(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "rules.add") }
+					</button>
+				</div>
+			</div>
+			<div id="mail-rules-panel" hx-get="/api/settings/rules/panel" hx-trigger="load" hx-swap="outerHTML" aria-busy="true" data-mail-rules-loading>
+				@mailRulesLoading()
+			</div>
+		</div>
+		<div id="mail-rule-dialog-container"></div>
+	</div>
+}
+
+// mailRulesLoading has the shape of one rule in the list, the least it
+// shows, so the card grows to the list rather than shrinking to it.
+templ mailRulesLoading() {
+	<ul class="space-y-2">
+		for range 1 {
+			<li class="flex items-center gap-3 rounded-lg border border-border bg-background/60 p-3">
+				@skeleton.Skeleton(skeleton.Props{Class: "size-4 shrink-0"})
+				<div class="min-w-0 flex-1 space-y-1.5">
+					<div class="flex h-5 items-center">
+						@skeleton.Skeleton(skeleton.Props{Class: "h-3.5 w-40"})
+					</div>
+					<div class="flex h-4 items-center">
+						@skeleton.Skeleton(skeleton.Props{Class: "h-3 w-64 max-w-full"})
+					</div>
+				</div>
+				@skeleton.Skeleton(skeleton.Props{Class: "h-5 w-9 shrink-0 rounded-full"})
+			</li>
+		}
+	</ul>
+}
+
+func mailRulePath(rest string) string {
+	return "/api/settings/rules" + rest
+}
+
+const mailRuleIconButton = "inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40"
+
+// MailRulesPanel shows the rules. Every change to the list swaps the whole
+// panel.
+templ MailRulesPanel(data models.MailRulesData) {
+	<div id="mail-rules-panel" class="min-w-0 space-y-4" data-mail-rules-panel>
+		@mailRulesList(data)
+	</div>
+}
+
+// MailRuleDialog adds or edits a rule, or runs one on mail already here.
+// Changes made in it swap MailRuleDialogPanel; saving or running closes it
+// and shows the list again. It is laid out like the data dialogs: the
+// header stays at the top, the buttons in the footer at the bottom, and
+// what is between them scrolls.
+templ MailRuleDialog(data models.MailRulesData) {
+	@dialog.Dialog(dialog.Props{ID: "mail-rule-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: mailRuleDialogWidth(data) + " max-h-[calc(100dvh-2rem)] [&>[data-slot=dialog-panel]]:flex [&>[data-slot=dialog-panel]]:max-h-[calc(100dvh-2rem)] [&>[data-slot=dialog-panel]]:min-h-0 [&>[data-slot=dialog-panel]]:flex-col [&>[data-slot=dialog-panel]]:gap-0 [&>[data-slot=dialog-panel]]:p-0"}) {
+			@dialog.Header(dialog.HeaderProps{Class: "shrink-0 px-6 pt-6 pb-4"}) {
+				@dialog.Title() {
+					if data.Run != nil && data.Run.TurnOn {
+						{ i18n.T(ctx, "rules.turn_on.title", "name", data.Run.Rule.Name) }
+					} else if data.Run != nil {
+						{ i18n.T(ctx, "rules.run.title", "name", data.Run.Rule.Name) }
+					} else if data.Import != nil {
+						{ i18n.T(ctx, "rules.import.title") }
+					} else if data.TagChange != nil && data.TagChange.Remove {
+						{ i18n.T(ctx, "rules.categories.remove_title") }
+					} else if data.TagChange != nil {
+						{ i18n.T(ctx, "rules.categories.add_title") }
+					} else if data.Editing != nil && data.Editing.ID != "" {
+						{ i18n.T(ctx, "rules.edit_title") }
+					} else {
+						{ i18n.T(ctx, "rules.new_title") }
+					}
+				}
+				@dialog.Description() {
+					if data.Run != nil {
+						<span data-mail-rule-run-summary>{ mailRuleRunSummary(ctx, data.Run.Rule, data.Accounts) }</span>
+					} else if data.Import != nil {
+						{ i18n.T(ctx, "rules.import.description") }
+					} else if data.TagChange != nil && data.TagChange.Remove {
+						{ i18n.N(ctx, "rules.categories.remove_description", len(data.TagChange.RuleIDs), "count", i18n.Number(ctx, len(data.TagChange.RuleIDs))) }
+					} else if data.TagChange != nil {
+						{ i18n.N(ctx, "rules.categories.add_description", len(data.TagChange.RuleIDs), "count", i18n.Number(ctx, len(data.TagChange.RuleIDs))) }
+					} else {
+						{ i18n.T(ctx, "rules.description") }
+					}
+				}
+			}
+			@MailRuleDialogPanel(data)
+		}
+	}
+}
+
+// MailRuleDialogPanel is the inside of the rule dialog: the form, or the
+// preview of a run.
+templ MailRuleDialogPanel(data models.MailRulesData) {
+	<div id="mail-rule-dialog-panel" class="flex min-h-0 min-w-0 flex-1 flex-col" data-mail-rule-dialog-panel>
+		if data.Run != nil {
+			@mailRuleRunView(data)
+		} else if data.Import != nil && data.Import.File == "" {
+			@mailRulesImportUpload(data.Error)
+		} else if data.Import != nil {
+			@mailRulesImportPreview(data)
+		} else if data.TagChange != nil {
+			@mailRuleTagChangeForm(data)
+		} else if data.Editing != nil {
+			@mailRuleForm(data, *data.Editing)
+		}
+	</div>
+}
+
+// mailRulesList is the list of rules, under a search and the list's filters
+// once there are any. The search is the folder picker's (folder-picker.js
+// filter), so rules are marked as its rows; it keeps what was typed when
+// the list is drawn again (hx-preserve, settings.js). The filters are drawn
+// with the list, as each request asks for them (mailRulesFilters): the
+// folder whose rules it shows, as a folder's menu in the sidebar opens it,
+// and the categories it shows rules of. Active ones are pills under the
+// search, as in the mail and contacts lists.
+templ mailRulesList(data models.MailRulesData) {
+	<div class="space-y-5">
+		if len(data.Rules) > 0 {
+			<div
+				data-mail-rules-filters
+				data-filter-folder={ mailRulesShownFolder(ctx, data) }
+				data-filter-folder-pill={ mailRulesFolderPill(ctx, data) }
+				data-filter-tags={ mailRuleJSONList(data.TagFilter) }
+				data-filter-accounts={ mailRuleJSONList(data.AccountFilter) }
+				data-filter-status={ data.StatusFilter }
+				data-filter-actions={ mailRuleJSONList(data.ActionFilter) }
+			>
+				<div class="flex items-center gap-2">
+					<div id="mail-rules-search" hx-preserve="true" class="min-w-0 flex-1">
+						@folderPickerSearch(i18n.T(ctx, "rules.search"), templ.Attributes{"data-mail-rules-search": ""})
+					</div>
+					@mailRulesFiltersMenu(data)
+				</div>
+				@mailRulesActiveFilters(data)
+				@mailRulesSelection()
+			</div>
+		}
+		if data.Notice != "" {
+			<p class="flex items-start gap-1.5 rounded-md border border-border/60 bg-background/60 px-3 py-2 text-xs text-foreground" role="status" data-mail-rule-notice>
+				@icon.CircleCheck(icon.Props{Class: "mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"})
+				{ data.Notice }
+			</p>
+		}
+		if data.Error != "" {
+			<p class="text-xs text-destructive" role="alert" data-mail-rule-error>{ data.Error }</p>
+		}
+		if len(data.Rules) == 0 {
+			<div class="rounded-lg border border-dashed border-border p-6 text-center">
+				<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "rules.empty") }</p>
+			</div>
+		} else {
+			// Rules leaving fade out on copies under the others (settings.js
+			// slideMailRules), placed here rather than in the list, which
+			// hides when no rule is left to show.
+			<div class="relative isolate" data-mail-rules-list-host>
+				// A gap rather than margins, so the last rule shown while
+				// searching has no space under it. Rules can't be dragged
+				// while some are hidden: where one lands among them would be
+				// a guess.
+				<ul class="group/rules flex flex-col gap-2" data-mail-rule-order-list data-folder-picker-account>
+					for _, rule := range data.Rules {
+						@mailRuleRow(data, rule)
+					}
+				</ul>
+				<p class="hidden rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground" data-folder-picker-empty>{ i18n.T(ctx, "rules.no_match") }</p>
+			</div>
+		}
+	</div>
+}
+
+// mailRulesFiltersMenu is the Filters button beside the rules search, as
+// the mail and contacts lists have, with how many filters are on: the
+// categories, accounts and kinds of action to show rules of, and whether
+// to show rules turned on or off. Each applies once its list closes
+// (settings.js); drawing the list at each pick would close the menu while
+// choosing. Accounts show only with more than one to choose from.
+templ mailRulesFiltersMenu(data models.MailRulesData) {
+	{{ active := mailRulesActiveFilterCount(ctx, data) }}
+	<div class="contents">
+		@dropdownmenu.DropdownMenu(dropdownmenu.Props{ID: "mail-rules-filters-menu"}) {
+			@button.Button(button.Props{Variant: button.VariantOutline, Class: mailListFilterButtonClass, Attributes: utils.MergeAttributes(dropdownmenu.Trigger(ctx), templ.Attributes{"data-mail-rules-filters-trigger": "", "data-active": fmt.Sprintf("%t", active > 0), "aria-label": i18n.T(ctx, "rules.filters.label")})}) {
+				<span class="mail-list-filter-label">{ i18n.T(ctx, "mail.filters.title") }</span>
+				@icon.SlidersHorizontal(icon.Props{Class: "size-3.5"})
+				// Kept, hidden, with no filter on, for settings.js to count them.
+				<span class="min-w-4 rounded-md bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground" hidden?={ active == 0 } data-mail-rules-filter-count>{ strconv.Itoa(active) }</span>
+			}
+			@dropdownmenu.Content(dropdownmenu.ContentProps{Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd, Class: "mobile-sheet w-[22rem] max-w-[calc(100vw-2rem)] max-h-none normal-case tracking-normal p-3"}) {
+				<div class="relative space-y-3" data-mail-rules-filter-form>
+					// Always there, as in the contacts list's menu, so the fields don't
+					// move as filters come and go; with none on, there's nothing to
+					// clear. It sits in the corner, on the first field's label line,
+					// rather than on a line of its own.
+					<button type="button" class="absolute right-0 top-0 text-[11px] font-medium text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-40" disabled?={ active == 0 } data-mail-rules-filters-clear>{ i18n.T(ctx, "common.clear") }</button>
+					// The fields take no phone sheet of their own: on a phone the menu
+					// is in it already. A pick leaves the menu open.
+					<div class="space-y-1 text-[11px] font-medium text-muted-foreground">
+						<label for="mail-rules-filter-tags">{ i18n.T(ctx, "rules.categories") }</label>
+						if len(data.Tags) == 0 {
+							<p class="text-xs font-normal">{ i18n.T(ctx, "rules.filters.no_categories") }</p>
+						} else {
+							@combobox.Combobox(combobox.Props{Name: "filter_tag", Multiple: true, DefaultValues: data.TagFilter, InputAttributes: templ.Attributes{"data-mail-rules-filter-tags": ""}}) {
+								@combobox.ChipsField(combobox.ChipsFieldProps{ID: "mail-rules-filter-tags", Placeholder: i18n.T(ctx, "rules.filters.any_category"), Class: filterChipsClass})
+								@combobox.Content() {
+									@combobox.List() {
+										for _, tag := range data.Tags {
+											@combobox.Item(combobox.ItemProps{Value: tag}) {
+												{ tag }
+											}
+										}
+									}
+								}
+							}
+						}
+					</div>
+					if accounts := mailRulesFilterAccounts(data.Accounts); len(accounts) > 1 {
+						<div class="space-y-1 text-[11px] font-medium text-muted-foreground">
+							<label for="mail-rules-filter-accounts">{ i18n.T(ctx, "rules.filters.accounts") }</label>
+							@combobox.Combobox(combobox.Props{Name: "filter_account", Multiple: true, DefaultValues: data.AccountFilter, Items: mailRuleAccountItems(accounts), InputAttributes: templ.Attributes{"data-mail-rules-filter-accounts": ""}}) {
+								@combobox.ChipsField(combobox.ChipsFieldProps{ID: "mail-rules-filter-accounts", Placeholder: i18n.T(ctx, "rules.filters.any_account"), Class: filterChipsClass})
+								@combobox.Content() {
+									@combobox.List() {
+										for _, account := range accounts {
+											@combobox.Item(combobox.ItemProps{Value: account.ID, Label: mailRuleAccountTitle(account)}) {
+												// The account's marker, as the Signatures dialog's list
+												// shows it; the chips take only the name.
+												<span class="inline-flex min-w-0 items-center gap-2">
+													<span class="account-color-marker size-3 shrink-0" style={ accountColorStyle(account.Color) } data-account-marker={ account.ID }></span>
+													<span class="min-w-0 truncate">{ mailRuleAccountTitle(account) }</span>
+												</span>
+											}
+										}
+									}
+								}
+							}
+						</div>
+					}
+					<div class="space-y-1 text-[11px] font-medium text-muted-foreground">
+						<label for="mail-rules-filter-actions">{ i18n.T(ctx, "rules.filters.actions") }</label>
+						@combobox.Combobox(combobox.Props{Name: "filter_action", Multiple: true, DefaultValues: data.ActionFilter, Items: mailRuleActionItems(ctx), InputAttributes: templ.Attributes{"data-mail-rules-filter-actions": ""}}) {
+							@combobox.ChipsField(combobox.ChipsFieldProps{ID: "mail-rules-filter-actions", Placeholder: i18n.T(ctx, "rules.filters.any_action"), Class: filterChipsClass})
+							@combobox.Content() {
+								@combobox.List() {
+									for _, kind := range mailRuleActionKinds {
+										@combobox.Item(combobox.ItemProps{Value: kind}) {
+											{ mailRuleActionLabel(ctx, kind) }
+										}
+									}
+								}
+							}
+						}
+					</div>
+					<div class="space-y-1 text-[11px] font-medium text-muted-foreground">
+						<label for="mail-rules-filter-status">{ i18n.T(ctx, "rules.filters.status") }</label>
+						{{ status := mailRulesStatusFilterValue(data.StatusFilter) }}
+						@selectcomp.Select(selectcomp.Props{Name: "filter_status", DefaultValue: status, InputAttributes: templ.Attributes{"data-mail-rules-filter-status": ""}}) {
+							@selectcomp.Trigger(selectcomp.TriggerProps{ID: "mail-rules-filter-status", Class: "h-8 bg-background text-xs"}) {
+								@selectcomp.Value(selectcomp.ValueProps{Class: "text-left"}) {
+									{ mailRulesStatusFilterLabel(ctx, status) }
+								}
+							}
+							@selectcomp.Content() {
+								for _, choice := range []string{"any", "on", "off"} {
+									@selectcomp.Item(selectcomp.ItemProps{Value: choice}) {
+										{ mailRulesStatusFilterLabel(ctx, choice) }
+									}
+								}
+							}
+						}
+					</div>
+				</div>
+			}
+		}
+	</div>
+}
+
+// mailRulesActiveFilters are the list's filters that are on, as pills under
+// the search, each of which turns its filter off. The strip stays in the
+// page, closed, when none is on. As filters change, settings.js draws the
+// pills again from the template under it (syncFilterPills, app.js).
+templ mailRulesActiveFilters(data models.MailRulesData) {
+	{{ folder := mailRulesFolderFilterName(ctx, data.FolderFilter, data.Accounts) }}
+	{{ active := mailRulesActiveFilterCount(ctx, data) > 0 }}
+	<div class={ "mail-active-filter-strip rules-active-filter-strip", templ.KV("hidden", !active) } aria-label={ i18n.T(ctx, "mail.filters.active") } data-mail-rules-active-filters>
+		if active {
+			<div class="mail-active-filter-visible">
+				if folder != "" {
+					{{ text := i18n.T(ctx, "rules.filters.folder_pill", "folder", folder) }}
+					@activeFilterPill(text, i18n.T(ctx, "rules.filters.remove_pill", "filter", text), mailRulesPillAttributes("folder", text), mailRulesPillTooltip)
+				}
+				if len(data.TagFilter) > 0 {
+					{{ text := i18n.N(ctx, "rules.filters.categories_pill", len(data.TagFilter), "categories", strings.Join(data.TagFilter, ", ")) }}
+					@activeFilterPill(text, i18n.T(ctx, "rules.filters.remove_pill", "filter", text), mailRulesPillAttributes("tags", text), mailRulesPillTooltip)
+				}
+				if len(data.AccountFilter) > 0 {
+					{{ text := i18n.N(ctx, "rules.filters.accounts_pill", len(data.AccountFilter), "accounts", mailRulesFilterAccountNames(data)) }}
+					@activeFilterPill(text, i18n.T(ctx, "rules.filters.remove_pill", "filter", text), mailRulesPillAttributes("accounts", text), mailRulesPillTooltip)
+				}
+				if len(data.ActionFilter) > 0 {
+					{{ text := i18n.N(ctx, "rules.filters.actions_pill", len(data.ActionFilter), "actions", mailRulesFilterActionNames(ctx, data)) }}
+					@activeFilterPill(text, i18n.T(ctx, "rules.filters.remove_pill", "filter", text), mailRulesPillAttributes("actions", text), mailRulesPillTooltip)
+				}
+				if data.StatusFilter != "" {
+					{{ text := i18n.T(ctx, "rules.filters."+data.StatusFilter+"_pill") }}
+					@activeFilterPill(text, i18n.T(ctx, "rules.filters.remove_pill", "filter", text), mailRulesPillAttributes("status", text), mailRulesPillTooltip)
+				}
+			</div>
+		}
+	</div>
+	<template data-mail-rules-filter-pill-template>
+		@activeFilterPill("", "", mailRulesPillAttributes("", ""), mailRulesPillTooltip)
+	</template>
+}
+
+// mailRulesSelection is the bar over the rules, which opens once a rule is
+// selected (settings.js): a box that selects every rule the search shows,
+// how many are selected, and a menu of what can be done to them all. The
+// menu is one stop for Tab, as the account menus are. The box lines up
+// with the rules' own, inside their cards' padding and border. Its space
+// above is a margin, so it opens and closes with the bar.
+templ mailRulesSelection() {
+	<div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border border-transparent px-3" role="region" aria-label={ i18n.T(ctx, "rules.bulk.region") } data-mail-rules-selection hidden>
+		<label class="flex min-w-0 items-center gap-3 text-sm text-muted-foreground">
+			@checkbox.Checkbox(checkbox.Props{Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "rules.bulk.select_all_label"), "data-mail-rules-select-all": ""}})
+			<span class="truncate" aria-live="polite" data-mail-rules-selected-count></span>
+		</label>
+		<div class="ml-auto flex items-center gap-4">
+			<button type="button" class="text-sm text-muted-foreground hover:text-foreground hover:underline" data-mail-rules-selection-clear>{ i18n.T(ctx, "rules.bulk.clear") }</button>
+			<div class="contents">
+				@dropdownmenu.DropdownMenu() {
+					@button.Button(button.Props{Attributes: dropdownmenu.Trigger(ctx), Variant: button.VariantOutline, Size: button.SizeSm}) {
+						{ i18n.T(ctx, "rules.bulk.change") }
+						@icon.ChevronDown(icon.Props{Class: "size-4"})
+					}
+					@dropdownmenu.Content(dropdownmenu.ContentProps{Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd, Class: "mobile-sheet w-48 normal-case tracking-normal"}) {
+						@mailRulesSelectionItem("on", false) {
+							@icon.ToggleRight(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.turn_on") }
+						}
+						@mailRulesSelectionItem("off", false) {
+							@icon.ToggleLeft(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.turn_off") }
+						}
+						@mailRulesSelectionItem("up", false) {
+							@icon.ArrowUp(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.move_up") }
+						}
+						@mailRulesSelectionItem("down", false) {
+							@icon.ArrowDown(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.move_down") }
+						}
+						@dropdownmenu.Separator()
+						@mailRulesSelectionItem("tags-add", false) {
+							@icon.BookmarkPlus(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.tags_add") }
+						}
+						@mailRulesSelectionItem("tags-remove", false) {
+							@icon.BookmarkMinus(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.tags_remove") }
+						}
+						@dropdownmenu.Separator()
+						@mailRulesSelectionItem("export", false) {
+							@icon.Download(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.export") }
+						}
+						@dropdownmenu.Separator()
+						@mailRulesSelectionItem("delete", true) {
+							@icon.Trash2(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.delete") }
+						}
+					}
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ mailRulesSelectionItem(action string, destructive bool) {
+	@dropdownmenu.Item(dropdownmenu.ItemProps{
+		Class:      mailRulesSelectionItemClass(destructive),
+		Attributes: templ.Attributes{"type": "button", "data-mail-rules-selection-action": action},
+	}) {
+		{ children... }
+	}
+}
+
+templ mailRuleRow(data models.MailRulesData, rule models.MailRule) {
+	<li data-mail-rule-row data-mail-rule-id={ rule.ID } data-folder-picker-row data-search-text={ mailRuleSearchText(ctx, rule, data.Accounts) } data-mail-rule-folders={ mailRuleJSONList(data.Destinations[rule.ID]) } data-mail-rule-tags={ mailRuleJSONList(rule.Tags) } data-mail-rule-accounts={ mailRuleAccountsList(rule) } data-mail-rule-on={ fmt.Sprintf("%t", rule.Enabled) } data-mail-rule-actions={ mailRuleActionsList(rule) }>
+		<div class="mail-rule-card flex items-center gap-3 rounded-lg border border-border bg-background/60 p-3">
+			@checkbox.Checkbox(checkbox.Props{Value: rule.ID, Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "rules.select_named", "name", rule.Name), "data-mail-rule-select": ""}})
+			<button
+				type="button"
+				data-mail-rule-order-handle
+				class="-ml-1 flex h-8 shrink-0 cursor-grab touch-none items-center rounded px-0.5 text-muted-foreground/70 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing group-data-[searching]/rules:invisible"
+				aria-label={ i18n.T(ctx, "rules.reorder", "name", rule.Name) }
+				title={ i18n.T(ctx, "rules.drag") }
+			>
+				@icon.GripVertical(icon.Props{Class: "size-4"})
+			</button>
+			<div class="min-w-0 flex-1">
+				<div class="flex h-5 min-w-0 items-center gap-2">
+					<p class="min-w-0 truncate text-sm font-medium">{ rule.Name }</p>
+					// Shown while the rule's switch is off; see input.css.
+					@badge.Badge(badge.Props{Variant: badge.VariantOutline, Class: "shrink-0 text-[10px]", Attributes: templ.Attributes{"data-mail-rule-inactive": ""}}) {
+						{ i18n.T(ctx, "rules.inactive") }
+					}
+					if rule.StopProcessing {
+						@badge.Badge(badge.Props{Variant: badge.VariantOutline, Class: "shrink-0 text-[10px]"}) {
+							{ i18n.T(ctx, "rules.stops_later") }
+						}
+					}
+					// An imported rule whose folder wasn't found waits for another.
+					if rule.MissingFolders() {
+						@badge.Badge(badge.Props{Variant: badge.VariantOutline, Class: "shrink-0 gap-1 border-destructive/40 text-[10px] text-destructive [&>svg]:size-2.5", Attributes: templ.Attributes{"data-mail-rule-missing": ""}}) {
+							@icon.TriangleAlert(icon.Props{Class: "shrink-0"})
+							{ i18n.T(ctx, "rules.missing.badge") }
+						}
+					}
+				</div>
+				<p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" data-mail-rule-summary>
+					if color := mailRuleAccountColor(rule, data.Accounts); color != "" {
+						<span class="account-color-marker size-2.5 shrink-0" style={ accountColorStyle(color) }></span>
+					}
+					<span class="truncate">{ mailRuleListSummary(ctx, rule, data.Accounts) }</span>
+				</p>
+				if len(rule.Tags) > 0 {
+					<ul class="mt-1.5 flex flex-wrap gap-1" aria-label={ i18n.T(ctx, "rules.categories") } data-mail-rule-categories>
+						for _, tag := range rule.Tags {
+							<li class="min-w-0 max-w-full">
+								<button
+									type="button"
+									class="flex max-w-full cursor-pointer rounded-md hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+									title={ i18n.T(ctx, "rules.filters.by_category", "category", tag) }
+									aria-label={ i18n.T(ctx, "rules.filters.by_category", "category", tag) }
+									data-mail-rule-category-filter={ tag }
+								>
+									@badge.Badge(badge.Props{Variant: badge.VariantSecondary, Class: "max-w-full gap-1 px-1.5 py-0 text-[10px] font-medium [&>svg]:size-2.5"}) {
+										@icon.Bookmark(icon.Props{Class: "shrink-0"})
+										<span class="truncate">{ tag }</span>
+									}
+								</button>
+							</li>
+						}
+					</ul>
+				}
+				for _, label := range data.RetiredFlagLabels[rule.ID] {
+					<p class="mt-1 text-xs text-muted-foreground">{ i18n.T(ctx, "mail.flag_color.retired_rule", "label", label) }</p>
+				}
+			</div>
+			<div class="flex shrink-0 items-center gap-1">
+				@switchcomp.Switch(switchcomp.Props{
+					Name:           "enabled",
+					Value:          "true",
+					DefaultChecked: rule.Enabled,
+					Attributes: templ.Attributes{
+						"aria-label":             i18n.T(ctx, "rules.is_active", "name", rule.Name),
+						"hx-post":                mailRulePath("/" + rule.ID + "/enabled"),
+						"hx-trigger":             "change",
+						"hx-swap":                "none",
+						"data-mail-rule-enabled": rule.ID,
+					},
+				})
+				<button
+					type="button"
+					class={ mailRuleIconButton }
+					aria-label={ i18n.T(ctx, "rules.run_named", "name", rule.Name) }
+					title={ mailRuleRunTitle(ctx, rule) }
+					disabled?={ rule.MissingFolders() }
+					hx-get={ mailRulePath("/" + rule.ID + "/run") }
+					hx-target="#mail-rule-dialog-container"
+					hx-swap="innerHTML"
+					data-mail-rule-run-open
+				>
+					@icon.Play(icon.Props{Class: "size-3.5"})
+				</button>
+				<button
+					type="button"
+					class={ mailRuleIconButton }
+					aria-label={ i18n.T(ctx, "rules.edit_named", "name", rule.Name) }
+					title={ i18n.T(ctx, "calendar.edit") }
+					hx-get={ mailRulePath("/dialog?edit=" + rule.ID) }
+					hx-target="#mail-rule-dialog-container"
+					hx-swap="innerHTML"
+					data-mail-rule-edit
+				>
+					@icon.Pencil(icon.Props{Class: "size-3.5"})
+				</button>
+				<button
+					type="button"
+					class="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+					aria-label={ i18n.T(ctx, "rules.delete_named", "name", rule.Name) }
+					title={ i18n.T(ctx, "calendar.delete") }
+					data-mail-rule-delete={ mailRulePath("/" + rule.ID) }
+					data-mail-rule-name={ rule.Name }
+				>
+					@icon.Trash2(icon.Props{Class: "size-3.5"})
+				</button>
+			</div>
+		</div>
+	</li>
+}
+
+const mailRuleFieldLabelClass = "mb-1.5 block text-xs font-medium text-muted-foreground"
+
+// mailRuleForm adds or edits a rule. Changing a choice that others depend
+// on, or adding or removing a row, sends the form to be shown again; only
+// Save stores it.
+templ mailRuleForm(data models.MailRulesData, rule models.MailRule) {
+	<form
+		class={ dataDialogFormClass }
+		hx-post={ mailRulePath("") }
+		hx-target="#mail-rule-dialog-panel"
+		hx-swap="outerHTML"
+		data-mail-rule-form
+	>
+		@dataDialogScroll("pb-5") {
+			// Drawing the form again never overtakes Save: it is dropped while
+			// the rule is being saved, and saving stops one still running.
+			<div
+				class="space-y-5"
+				hx-post={ mailRulePath("/form") }
+				hx-trigger="mail-rule-rerender"
+				hx-target="#mail-rule-dialog-panel"
+				hx-swap="outerHTML"
+				hx-sync="closest form:abort"
+				data-mail-rule-form-body
+			>
+				<input type="hidden" name="id" value={ rule.ID }/>
+				<div class="grid gap-3 sm:grid-cols-2">
+					<div>
+						<label class={ mailRuleFieldLabelClass } for="mail-rule-name">{ i18n.T(ctx, "contacts.field.name") }</label>
+						@input.Input(input.Props{ID: "mail-rule-name", Name: "name", Type: input.TypeText, Value: rule.Name, Placeholder: i18n.T(ctx, "rules.name_placeholder"), Required: true, Attributes: templ.Attributes{"maxlength": "120", "autocomplete": "off"}})
+					</div>
+					<div>
+						<label class={ mailRuleFieldLabelClass } for="mail-rule-accounts">{ i18n.T(ctx, "rules.for") }</label>
+						// "All accounts" stands alone (settings.js keeps it so).
+						@combobox.Combobox(combobox.Props{Name: "account_ids", Multiple: true, DefaultValues: mailRuleAccountValues(rule), Items: mailRuleFormAccountItems(ctx, data.Accounts), InputAttributes: templ.Attributes{"data-mail-rule-accounts": ""}}) {
+							@combobox.ChipsField(combobox.ChipsFieldProps{ID: "mail-rule-accounts", Placeholder: i18n.T(ctx, "rules.choose_accounts"), Class: "min-h-9 py-1"})
+							@combobox.Content() {
+								@combobox.List() {
+									@combobox.Item(combobox.ItemProps{Value: "all"}) {
+										{ i18n.T(ctx, "rules.accounts.all") }
+									}
+									for _, account := range data.Accounts {
+										if mailRuleWatchable(account) {
+											@combobox.Item(combobox.ItemProps{Value: account.ID}) {
+												{ mailRuleAccountTitle(account) }
+											}
+										}
+									}
+								}
+							}
+						}
+					</div>
+				</div>
+				<div>
+					<label class={ mailRuleFieldLabelClass } for="mail-rule-tags">{ i18n.T(ctx, "rules.categories") }</label>
+					@mailRuleCategoriesField("mail-rule-tags", rule.Tags, data.Tags)
+					<p class="mt-1 text-xs text-muted-foreground">{ i18n.T(ctx, "rules.categories_note") }</p>
+				</div>
+				<fieldset class="min-w-0 space-y-3" data-mail-rule-conditions>
+					<legend class="space-y-1">
+						<span class="block text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+							if rule.HasAge() {
+								{ i18n.T(ctx, "rules.when_age") }
+							} else {
+								{ i18n.T(ctx, "rules.when") }
+							}
+						</span>
+						<span class="block text-xs text-muted-foreground">{ i18n.T(ctx, "rules.groups_note") }</span>
+					</legend>
+					<div>
+						for g, group := range mailRuleConditionGroups(rule) {
+							if g > 0 {
+								<div class="flex justify-center py-1" aria-hidden="true" data-mail-rule-or>
+									<span class="rounded-full border border-border bg-card px-2 text-[10px] font-semibold uppercase leading-4 tracking-wider text-muted-foreground">{ i18n.T(ctx, "rules.or") }</span>
+								</div>
+							}
+							<div class="space-y-1 rounded-lg border border-border bg-background/40 p-1.5" data-mail-rule-condition-group={ strconv.Itoa(g) }>
+								for k, item := range group {
+									@mailRuleConditionRow(data, rule, item.index, item.condition, k > 0)
+								}
+								if mailRuleCanAddCondition(&rule) {
+									<div class="sm:pl-9">
+										@mailRuleAddConditionButton(g, i18n.T(ctx, "rules.and_condition"))
+									</div>
+								}
+							</div>
+						}
+					</div>
+					if mailRuleCanAddCondition(&rule) {
+						@mailRuleAddConditionButton(-1, i18n.T(ctx, "rules.or_condition"))
+					}
+					if rule.HasAge() {
+						<div class="text-xs text-muted-foreground" data-mail-rule-age-note>
+							{ i18n.T(ctx, "rules.age.note") }
+							@settingInfo("mail-rule-age-info", i18n.T(ctx, "rules.field.age"), i18n.T(ctx, "rules.age.note_more"))
+						</div>
+					}
+				</fieldset>
+				<fieldset class="min-w-0 space-y-3" data-mail-rule-actions>
+					<legend class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "rules.do_this") }</legend>
+					<div class="space-y-2">
+						for i, action := range rule.Actions {
+							@mailRuleActionRow(data, rule, i, action)
+						}
+					</div>
+					if mailRuleCanAddAction(&rule) {
+						@mailRuleRowButton("add_action", 0, i18n.T(ctx, "rules.add_action"))
+					}
+				</fieldset>
+				<div class="space-y-2 border-t border-border/60 pt-4">
+					<label class="flex items-start gap-2 text-sm">
+						@checkbox.Checkbox(checkbox.Props{Name: "stop_processing", Value: "true", DefaultChecked: rule.StopProcessing, Class: "mt-0.5"})
+						<span>
+							{ i18n.T(ctx, "rules.stop_here") }
+							<span class="block text-xs text-muted-foreground">{ i18n.T(ctx, "rules.stop_here_note") }</span>
+						</span>
+					</label>
+					<label class="flex items-start gap-2 text-sm">
+						@checkbox.Checkbox(checkbox.Props{Name: "enabled", Value: "true", DefaultChecked: rule.Enabled, Class: "mt-0.5"})
+						<span>
+							{ i18n.T(ctx, "rules.active") }
+							<span class="block text-xs text-muted-foreground">{ i18n.T(ctx, "rules.active_note") }</span>
+						</span>
+					</label>
+				</div>
+			</div>
+		}
+		@dataDialogFooter() {
+			if data.Error != "" {
+				<p class="text-xs text-destructive sm:mr-auto sm:self-center" role="alert" data-mail-rule-error>{ data.Error }</p>
+			} else {
+				<p class="text-xs text-muted-foreground sm:mr-auto sm:self-center">
+					if rule.HasAge() {
+						{ i18n.T(ctx, "rules.save_note_age") }
+					} else {
+						{ i18n.T(ctx, "rules.save_note") }
+					}
+				</p>
+			}
+			@mailRuleFooterButtons() {
+				<button { dialog.Close(ctx)... } class={ mailRuleCancelButton }>{ i18n.T(ctx, "common.cancel") }</button>
+				<button type="submit" class={ mailRulePrimaryButton } data-mail-rule-save>
+					@icon.Save(icon.Props{Class: "size-3.5"})
+					{ i18n.T(ctx, "common.save") }
+				</button>
+			}
+		}
+	</form>
+}
+
+// mailRuleTagChangeForm adds categories (tags) to the rules selected in the
+// list, typed or picked from the owner's, or takes off those chosen among
+// the ones the selected rules have.
+templ mailRuleTagChangeForm(data models.MailRulesData) {
+	{{ change := data.TagChange }}
+	<form
+		class={ dataDialogFormClass }
+		hx-post={ mailRulePath("/selected/tags") }
+		hx-target="#mail-rule-dialog-panel"
+		hx-swap="outerHTML"
+		data-mail-rule-tag-change
+	>
+		<input type="hidden" name="rule_ids" value={ strings.Join(change.RuleIDs, ",") }/>
+		if change.Remove {
+			<input type="hidden" name="remove" value="1"/>
+		}
+		@dataDialogScroll("space-y-2 pb-5") {
+			if !change.Remove {
+				<label class={ mailRuleFieldLabelClass } for="mail-rule-tag-change">{ i18n.T(ctx, "rules.categories") }</label>
+				@mailRuleCategoriesField("mail-rule-tag-change", change.Tags, data.Tags)
+			} else if len(change.Present) == 0 {
+				<p class="text-sm text-muted-foreground">{ i18n.T(ctx, "rules.categories.none") }</p>
+			} else {
+				<fieldset class="space-y-0.5">
+					<legend class="sr-only">{ i18n.T(ctx, "rules.categories") }</legend>
+					for _, present := range change.Present {
+						<label class="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-accent">
+							@checkbox.Checkbox(checkbox.Props{Name: "tags", Value: present.Tag, DefaultChecked: slices.Contains(change.Tags, present.Tag)})
+							<span class="min-w-0 flex-1 truncate">{ present.Tag }</span>
+							<span class="shrink-0 text-xs text-muted-foreground">{ mailRuleCountOf(ctx, "rules.categories.on_rules", present.Rules) }</span>
+						</label>
+					}
+				</fieldset>
+			}
+		}
+		@dataDialogFooter() {
+			if data.Error != "" {
+				<p class="text-xs text-destructive sm:mr-auto sm:self-center" role="alert" data-mail-rule-error>{ data.Error }</p>
+			}
+			@mailRuleFooterButtons() {
+				<button { dialog.Close(ctx)... } class={ mailRuleCancelButton }>{ i18n.T(ctx, "common.cancel") }</button>
+				<button type="submit" class={ mailRulePrimaryButton } disabled?={ change.Remove && len(change.Present) == 0 } data-mail-rule-tag-change-submit>
+					if change.Remove {
+						@icon.BookmarkMinus(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "rules.categories.remove") }
+					} else {
+						@icon.BookmarkPlus(icon.Props{Class: "size-3.5"})
+						{ i18n.T(ctx, "rules.categories.add") }
+					}
+				</button>
+			}
+		}
+	</form>
+}
+
+const (
+	mailRuleCancelButton  = "inline-flex items-center rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+	mailRulePrimaryButton = "btn-skeuo inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold"
+)
+
+// mailRuleFooterButtons keeps a footer's buttons together at its right.
+templ mailRuleFooterButtons() {
+	<div class="flex shrink-0 items-center justify-end gap-2">
+		{ children... }
+	</div>
+}
+
+// mailRuleAddConditionButton adds a condition to a group, or with group -1,
+// in a new group after the others, keeping the rest of the form as it is.
+templ mailRuleAddConditionButton(group int, label string) {
+	<button
+		type="button"
+		class="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+		hx-post={ mailRulePath("/form") }
+		hx-vals={ fmt.Sprintf(`{"op":"add_condition","group":%q}`, strconv.Itoa(group)) }
+		hx-target="#mail-rule-dialog-panel"
+		hx-swap="outerHTML"
+		data-mail-rule-add-condition={ strconv.Itoa(group) }
+	>
+		@icon.Plus(icon.Props{Class: "size-3.5"})
+		{ label }
+	</button>
+}
+
+// mailRuleRowButton adds or removes a condition or an action, keeping the
+// rest of the form as it is.
+templ mailRuleRowButton(op string, index int, label string) {
+	if op == "add_condition" || op == "add_action" {
+		<button
+			type="button"
+			class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+			hx-post={ mailRulePath("/form") }
+			hx-vals={ fmt.Sprintf(`{"op":%q}`, op) }
+			hx-target="#mail-rule-dialog-panel"
+			hx-swap="outerHTML"
+			data-mail-rule-row-op={ op }
+		>
+			@icon.Plus(icon.Props{Class: "size-3.5"})
+			{ label }
+		</button>
+	} else {
+		<button
+			type="button"
+			class={ mailRuleIconButton }
+			aria-label={ label }
+			title={ label }
+			hx-post={ mailRulePath("/form") }
+			hx-vals={ fmt.Sprintf(`{"op":%q,"index":%q}`, op, strconv.Itoa(index)) }
+			hx-target="#mail-rule-dialog-panel"
+			hx-swap="outerHTML swap:220ms"
+			data-mail-rule-row-op={ op }
+		>
+			@icon.X(icon.Props{Class: "size-3.5"})
+		</button>
+	}
+}
+
+// mailRuleConditionRow is one condition on one line, after "and" when
+// another of its group comes before it.
+templ mailRuleConditionRow(data models.MailRulesData, rule models.MailRule, index int, condition models.MailRuleCondition, and bool) {
+	<div class={ "flex flex-col gap-1.5 sm:flex-row sm:items-center", templ.KV("border-t border-border/50 pt-1.5 sm:border-0 sm:pt-0", and) } data-mail-rule-condition>
+		<input type="hidden" name="cond_group" value={ strconv.Itoa(condition.Group) }/>
+		<span class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground sm:w-7 sm:shrink-0 sm:text-right" aria-hidden="true">
+			if and {
+				{ i18n.T(ctx, "rules.and") }
+			} else {
+				<span class="hidden sm:inline">{ i18n.T(ctx, "rules.if") }</span>
+			}
+		</span>
+		<div class="w-full sm:w-32 sm:shrink-0">
+			@mailRuleSelect("cond_field", condition.Field, i18n.T(ctx, "rules.what_to_test"), templ.Attributes{"data-mail-rule-rerender": ""}, mailRuleFieldChoices(ctx, rule, condition, data.Accounts))
+		</div>
+		<div class="w-full sm:w-36 sm:shrink-0">
+			if condition.Field == models.MailRuleFieldAge {
+				<input type="hidden" name="cond_op" value={ models.MailRuleOpOlderThan }/>
+				<span class="block px-1 text-xs text-foreground sm:px-3">{ mailRuleOperatorLabel(ctx, models.MailRuleOpOlderThan) }</span>
+			} else {
+				@mailRuleSelect("cond_op", condition.Operator, i18n.T(ctx, "rules.how_to_compare"), nil, mailRuleOperatorChoices(ctx, condition))
+			}
+		</div>
+		<div class="min-w-0 flex-1">
+			if condition.Field != models.MailRuleFieldAge {
+				<input type="hidden" name="cond_unit" value=""/>
+			}
+			if condition.Field == models.MailRuleFieldAge {
+				{{ unit, count, _ := strings.Cut(condition.Value, ":") }}
+				<input type="hidden" name="cond_folder" value=""/>
+				<div class="flex items-center gap-1.5">
+					<div class="w-20 shrink-0">
+						@input.Input(input.Props{Name: "cond_value", Type: input.TypeNumber, Class: mailRuleCompactControl, Value: count, Required: true, Attributes: templ.Attributes{"min": "1", "step": "1", "inputmode": "numeric", "autocomplete": "off", "aria-label": i18n.T(ctx, "rules.age.count_label")}})
+					</div>
+					<div class="min-w-0 flex-1 sm:max-w-36">
+						@mailRuleSelect("cond_unit", unit, i18n.T(ctx, "rules.age.unit_label"), nil, mailRuleAgeUnitChoices(ctx))
+					</div>
+				</div>
+			} else if condition.Field == models.MailRuleFieldFolder {
+				<input type="hidden" name="cond_value" value=""/>
+				@folderFieldView(mailRuleConditionFolders(ctx, index, rule, condition.Folder, data.Accounts))
+			} else if condition.Field == models.MailRuleFieldFlagColor {
+				<input type="hidden" name="cond_folder" value=""/>
+				@MailFlagColorSelect("cond_value", condition.Value, "", nil)
+			} else {
+				<input type="hidden" name="cond_folder" value=""/>
+				@input.Input(input.Props{Name: "cond_value", Type: input.TypeText, Class: mailRuleCompactControl, Value: condition.Value, Placeholder: mailRuleValuePlaceholder(ctx, condition), Attributes: templ.Attributes{"maxlength": "500", "autocomplete": "off", "aria-label": i18n.T(ctx, "rules.compare_with")}})
+			}
+		</div>
+		if len(rule.Conditions) > 1 {
+			@mailRuleRowButton("remove_condition", index, i18n.T(ctx, "rules.remove_condition"))
+		}
+	</div>
+}
+
+// mailRuleActivityRuleField picks the rule whose activity shows, or all of
+// them; a long list of rules gets a search box.
+templ mailRuleActivityRuleField(data models.MailRuleActivityData) {
+	{{ all := i18n.T(ctx, "rules.activity.all") }}
+	{{ shown := all }}
+	for _, rule := range data.Rules {
+		if rule.ID == data.RuleID {
+			{{ shown = rule.Name }}
+		}
+	}
+	if len(data.Rules) >= 8 {
+		@combobox.Combobox(combobox.Props{Name: "rule", DefaultValue: data.RuleID, Items: []combobox.ItemData{{Value: "", Label: all}}, Class: "settings-select"}) {
+			@combobox.SelectTrigger(combobox.SelectTriggerProps{Class: "bg-background", Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "rules.activity.rule")}}) {
+				{ shown }
+			}
+			@combobox.Content(combobox.ContentProps{Class: "mobile-sheet"}) {
+				@combobox.Search(combobox.SearchProps{Placeholder: i18n.T(ctx, "components.search")})
+				@combobox.List() {
+					@combobox.Item(combobox.ItemProps{Value: ""}) {
+						{ all }
+					}
+					for _, rule := range data.Rules {
+						@combobox.Item(combobox.ItemProps{Value: rule.ID}) {
+							{ rule.Name }
+						}
+					}
+				}
+			}
+		}
+	} else {
+		// All rules has no value, and shows like the others.
+		@selectcomp.Select(selectcomp.Props{Class: "settings-select", Name: "rule", DefaultValue: data.RuleID}) {
+			@selectcomp.Trigger(selectcomp.TriggerProps{Class: "bg-background", Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "rules.activity.rule")}}) {
+				@selectcomp.Value(selectcomp.ValueProps{Placeholder: all, Class: "data-placeholder:text-inherit"}) {
+					{ shown }
+				}
+			}
+			@selectcomp.Content(selectcomp.ContentProps{Class: "mobile-sheet"}) {
+				@selectcomp.Item(selectcomp.ItemProps{Value: ""}) {
+					{ all }
+				}
+				for _, rule := range data.Rules {
+					@selectcomp.Item(selectcomp.ItemProps{Value: rule.ID}) {
+						{ rule.Name }
+					}
+				}
+			}
+		}
+	}
+}
+
+// mailRuleSelect is one of a rule's dropdowns: its condition and action
+// rows send one value each under name, in the rows' order.
+templ mailRuleSelect(name, value, label string, inputAttributes templ.Attributes, choices []selectChoice) {
+	@selectcomp.Select(selectcomp.Props{Class: "settings-select", Name: name, DefaultValue: value, InputAttributes: inputAttributes}) {
+		@selectcomp.Trigger(selectcomp.TriggerProps{Class: mailRuleCompactControl, Attributes: templ.Attributes{"aria-label": label}}) {
+			@selectcomp.Value() {
+				{ selectChoiceLabel(choices, value) }
+			}
+		}
+		@selectcomp.Content(selectcomp.ContentProps{Class: "mobile-sheet"}) {
+			for _, choice := range choices {
+				@selectcomp.Item(selectcomp.ItemProps{Value: choice.Value}) {
+					{ choice.Label }
+				}
+			}
+		}
+	}
+}
+
+func mailRuleValuePlaceholder(ctx context.Context, condition models.MailRuleCondition) string {
+	switch condition.Field {
+	case models.MailRuleFieldFrom, models.MailRuleFieldTo, models.MailRuleFieldCC, models.MailRuleFieldRecipients:
+		if condition.Operator == models.MailRuleOpMatches {
+			return `@(news|offers)\.example$`
+		}
+		return "news@example.com"
+	case models.MailRuleFieldListID:
+		return "list.example.com"
+	}
+	if condition.Operator == models.MailRuleOpMatches {
+		return `^\[weekly\]`
+	}
+	return i18n.T(ctx, "rules.value_placeholder")
+}
+
+templ mailRuleActionRow(data models.MailRulesData, rule models.MailRule, index int, action models.MailRuleAction) {
+	<div class="flex flex-col gap-2 rounded-md border border-border/60 bg-background/40 p-2 sm:flex-row sm:items-center" data-mail-rule-action>
+		<div class="w-full sm:w-44 sm:shrink-0">
+			@mailRuleSelect("act_kind", action.Kind, i18n.T(ctx, "rules.action_label"), templ.Attributes{"data-mail-rule-rerender": ""}, mailRuleActionChoices(ctx, data, rule, index, action))
+		</div>
+		<div class="min-w-0 flex-1">
+			switch action.Kind {
+				case models.MailRuleActionMove:
+					<input type="hidden" name="act_label" value=""/>
+					@folderFieldView(mailRuleMoveFolders(ctx, index, rule, action.Folder, data.Accounts))
+					if action.Folder != nil && action.Folder.FolderID != "" && !mailRuleMovesWithinAccount(rule, action.Folder, data.Accounts) {
+						<div class="mt-2">
+							@mailRuleSelect("act_for_good", mailRuleForGoodValue(action.ForGood), i18n.T(ctx, "rules.for_good_label"), nil, []selectChoice{
+								{Value: "0", Label: i18n.T(ctx, "rules.for_good.trash")},
+								{Value: "1", Label: i18n.T(ctx, "rules.for_good.delete")},
+							})
+						</div>
+					} else {
+						<input type="hidden" name="act_for_good" value=""/>
+					}
+				case models.MailRuleActionCopy:
+					<input type="hidden" name="act_label" value=""/>
+					<input type="hidden" name="act_for_good" value=""/>
+					@folderFieldView(mailRuleCopyFolders(ctx, index, rule, action.Folder, data.Accounts))
+					<p class="mt-1 text-xs text-muted-foreground">{ mailRuleCopyHint(ctx, rule, action.Folder, data.Accounts) }</p>
+				case models.MailRuleActionLabel:
+					<input type="hidden" name="act_folder" value=""/>
+					<input type="hidden" name="act_for_good" value=""/>
+					@input.Input(input.Props{Name: "act_label", Type: input.TypeText, Class: mailRuleCompactControl, Value: action.Label, Placeholder: i18n.T(ctx, "rules.label_placeholder"), Attributes: templ.Attributes{"maxlength": "500", "autocomplete": "off", "aria-label": i18n.T(ctx, "rules.label")}})
+					if slices.Contains(data.RetiredFlagLabels[rule.ID], action.Label) {
+						<p class="mt-1 text-xs text-muted-foreground">{ i18n.T(ctx, "mail.flag_color.retired_rule", "label", action.Label) }</p>
+					}
+				case models.MailRuleActionSetFlagColor, models.MailRuleActionRemoveFlagColor:
+					<input type="hidden" name="act_folder" value=""/>
+					<input type="hidden" name="act_for_good" value=""/>
+					@MailFlagColorSelect("act_label", action.FlagColor, "", nil)
+				default:
+					<input type="hidden" name="act_folder" value=""/>
+					<input type="hidden" name="act_label" value=""/>
+					<input type="hidden" name="act_for_good" value=""/>
+					<p class="px-1 text-xs text-muted-foreground">{ mailRuleActionHint(ctx, action.Kind) }</p>
+			}
+		</div>
+		if len(rule.Actions) > 1 {
+			@mailRuleRowButton("remove_action", index, i18n.T(ctx, "rules.remove_action"))
+		}
+	</div>
+}
+
+func mailRuleActionHint(ctx context.Context, kind string) string {
+	switch kind {
+	case models.MailRuleActionArchive:
+		return i18n.T(ctx, "rules.hint.archive")
+	case models.MailRuleActionTrash:
+		return i18n.T(ctx, "rules.hint.trash")
+	case models.MailRuleActionSpam:
+		return i18n.T(ctx, "rules.hint.spam")
+	case models.MailRuleActionMarkRead:
+		return i18n.T(ctx, "rules.hint.mark_read")
+	case models.MailRuleActionStar:
+		return i18n.T(ctx, "rules.hint.star")
+	}
+	return ""
+}
+
+// mailRuleRunView runs a rule on the mail in a folder: it counts what the
+// rule would change, then, once confirmed, changes it. Turning on a rule on the
+// age of mail (TurnOn) does the same with all the mail that is old enough, and
+// has no folder to choose. Both go on in the background; settings.js follows
+// them and draws this again when the state changes.
+templ mailRuleRunView(data models.MailRulesData) {
+	{{ run := data.Run }}
+	<div class={ dataDialogFormClass } data-mail-rule-run={ run.JobID } data-mail-rule-run-state={ run.State } data-mail-rule-run-seq={ strconv.Itoa(run.Seq) }>
+		@dataDialogScroll("space-y-5 pb-5") {
+			if !run.TurnOn {
+				<form
+					class="flex flex-col gap-2 sm:flex-row sm:items-center"
+					hx-post={ mailRulePath("/" + run.Rule.ID + "/run/scope") }
+					hx-trigger="change"
+					hx-target="#mail-rule-dialog-panel"
+					hx-swap="outerHTML"
+					data-mail-rule-run-scope
+				>
+					<label class="text-sm text-muted-foreground sm:shrink-0">{ i18n.T(ctx, "rules.run.on_mail_in") }</label>
+					<div class="w-full min-w-0 sm:flex-1">
+						@folderFieldView(mailRuleRunFolders(ctx, run, data.Accounts))
+					</div>
+				</form>
+			}
+			<div class="space-y-2" aria-live="polite" data-mail-rule-run-status>
+				switch run.State {
+					case models.MailRuleRunCounting:
+						@mailRuleRunProgress(run.Scanned, run.Total)
+						<p class="text-sm text-muted-foreground">
+							{ i18n.T(ctx, "rules.run.checking") } <span data-mail-rule-run-field="scanned">{ mailRuleCount(ctx, run.Scanned) }</span> { i18n.T(ctx, "rules.run.of") } <span data-mail-rule-run-field="total">{ mailRuleCount(ctx, run.Total) }</span>
+						</p>
+						<p class="text-xs text-muted-foreground"><span data-mail-rule-run-field="matches">{ mailRuleCount(ctx, run.Matches) }</span> { i18n.T(ctx, "rules.run.so_far") }</p>
+					case models.MailRuleRunCounted:
+						if run.TurnOn && run.Matches == 0 {
+							<p class="text-sm text-muted-foreground" data-mail-rule-run-total="0">{ i18n.T(ctx, "rules.turn_on.nothing") }</p>
+						} else if run.TurnOn {
+							<p class="text-sm" data-mail-rule-run-total={ strconv.Itoa(run.Matches) }>
+								<span class="text-2xl font-semibold tabular-nums">{ mailRuleCount(ctx, run.Matches) }</span>
+								<span class="block text-foreground">{ i18n.N(ctx, "rules.turn_on.would_change", run.Matches) }</span>
+							</p>
+							if mailRuleDeletesForGood(run.Rule) {
+								<p class="flex items-start gap-1.5 text-xs text-foreground" data-mail-rule-turn-on-for-good>
+									@icon.TriangleAlert(icon.Props{Class: "mt-0.5 size-3.5 shrink-0 text-destructive"})
+									{ i18n.T(ctx, "rules.turn_on.for_good") }
+								</p>
+							}
+							<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "rules.turn_on.after") }</p>
+						} else if run.Matches == 0 {
+							<p class="text-sm text-muted-foreground" data-mail-rule-run-total="0">{ i18n.T(ctx, "rules.run.nothing", "scope", run.ScopeName, "messages", MailRuleMessages(ctx, run.Scanned)) }</p>
+						} else {
+							<p class="text-sm" data-mail-rule-run-total={ strconv.Itoa(run.Matches) }>
+								<span class="text-2xl font-semibold tabular-nums">{ mailRuleCount(ctx, run.Matches) }</span>
+								<span class="block text-muted-foreground">{ i18n.N(ctx, "rules.run.would_change", run.Matches, "scope", run.ScopeName, "checked", mailRuleCount(ctx, run.Scanned)) }</span>
+							</p>
+						}
+					case models.MailRuleRunRunning:
+						@mailRuleRunProgress(run.Processed, run.Matches)
+						<p class="text-sm text-muted-foreground">
+							{ i18n.T(ctx, "rules.run.changing") } <span data-mail-rule-run-field="processed">{ mailRuleCount(ctx, run.Processed) }</span> { i18n.T(ctx, "rules.run.of") } <span data-mail-rule-run-field="matches">{ mailRuleCount(ctx, run.Matches) }</span>
+						</p>
+						<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "rules.run.can_close") }</p>
+					case models.MailRuleRunDone:
+						<p class="flex items-start gap-1.5 text-sm" data-mail-rule-run-done>
+							@icon.CircleCheck(icon.Props{Class: "mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400"})
+							{ MailRuleRunDoneNotice(ctx, *run) }
+						</p>
+					case models.MailRuleRunStopped:
+						<p class="text-sm text-muted-foreground" data-mail-rule-run-stopped>
+							if run.TurnOn && run.Matches > 0 {
+								{ i18n.T(ctx, "rules.turn_on.stopped", "messages", MailRuleMessages(ctx, run.Processed), "total", mailRuleCount(ctx, run.Matches)) }
+							} else if run.Processed > 0 || run.Changed > 0 {
+								{ i18n.T(ctx, "rules.run.stopped_after", "messages", MailRuleMessages(ctx, run.Processed), "total", mailRuleCount(ctx, run.Matches)) }
+							} else {
+								{ i18n.T(ctx, "rules.run.stopped") }
+							}
+						</p>
+					default:
+						<p class="text-sm text-destructive" role="alert" data-mail-rule-error>{ i18n.Stored(ctx, "jobs.", run.Error) }</p>
+				}
+			</div>
+		}
+		@dataDialogFooter() {
+			@mailRuleFooterButtons() {
+				switch  {
+					case run.TurnOn && (run.State == models.MailRuleRunCounting || run.State == models.MailRuleRunCounted):
+						<button
+							type="button"
+							{ dialog.Close(ctx)... }
+							class={ mailRuleCancelButton }
+							hx-post={ "/api/settings/rule-runs/" + run.JobID + "/stop" }
+							hx-swap="none"
+							data-mail-rule-turn-on-cancel
+						>{ i18n.T(ctx, "common.cancel") }</button>
+						<button
+							type="button"
+							class={ mailRulePrimaryButton }
+							hx-post={ "/api/settings/rule-runs/" + run.JobID + "/start" }
+							hx-target="#mail-rule-dialog-panel"
+							hx-swap="outerHTML"
+							hx-disabled-elt="this"
+							disabled?={ run.State == models.MailRuleRunCounting }
+							data-mail-rule-turn-on
+						>
+							@icon.ToggleRight(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.bulk.turn_on") }
+						</button>
+					case run.State == models.MailRuleRunCounted && run.Matches > 0:
+						<button { dialog.Close(ctx)... } class={ mailRuleCancelButton }>{ i18n.T(ctx, "common.cancel") }</button>
+						<button
+							type="button"
+							class={ mailRulePrimaryButton }
+							hx-post={ "/api/settings/rule-runs/" + run.JobID + "/start" }
+							hx-target="#mail-rule-dialog-panel"
+							hx-swap="outerHTML"
+							hx-disabled-elt="this"
+							data-mail-rule-run-start
+						>
+							@icon.Play(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.run.start", "messages", MailRuleMessages(ctx, run.Matches)) }
+						</button>
+					case run.State == models.MailRuleRunCounting || run.State == models.MailRuleRunRunning:
+						<button
+							type="button"
+							class={ mailRuleCancelButton }
+							hx-post={ "/api/settings/rule-runs/" + run.JobID + "/stop" }
+							hx-target="#mail-rule-dialog-panel"
+							hx-swap="outerHTML"
+							hx-disabled-elt="this"
+							data-mail-rule-run-stop
+						>{ i18n.T(ctx, "rules.run.stop") }</button>
+						<button { dialog.Close(ctx)... } class={ mailRulePrimaryButton }>{ i18n.T(ctx, "common.close") }</button>
+					default:
+						<button { dialog.Close(ctx)... } class={ mailRulePrimaryButton }>{ i18n.T(ctx, "common.close") }</button>
+				}
+			}
+		}
+	</div>
+}
+
+// mailRuleRunProgress is a run's progress bar; settings.js moves it as the
+// run goes.
+templ mailRuleRunProgress(value, max int) {
+	@progress.Progress(progress.Props{
+		Value: value, Max: max, Size: progress.SizeSm,
+		Attributes: templ.Attributes{"data-mail-rule-run-progress": "", "aria-label": i18n.T(ctx, "rules.run.progress")},
+		BarClass:   "transition-[width] duration-200 ease-out",
+	})
+}
+
+// MailRuleActivityDialog shows what the rules did, newest first. Filters,
+// "Show more" and clearing swap MailRuleActivityList.
+templ MailRuleActivityDialog(data models.MailRuleActivityData, now time.Time) {
+	@dialog.Dialog(dialog.Props{ID: "mail-rule-activity-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: "sm:max-w-2xl max-h-[calc(100dvh-2rem)] [&>[data-slot=dialog-panel]]:flex [&>[data-slot=dialog-panel]]:max-h-[calc(100dvh-2rem)] [&>[data-slot=dialog-panel]]:min-h-0 [&>[data-slot=dialog-panel]]:flex-col [&>[data-slot=dialog-panel]]:gap-0 [&>[data-slot=dialog-panel]]:p-0"}) {
+			@dialog.Header(dialog.HeaderProps{Class: "shrink-0 px-6 pt-6 pb-4"}) {
+				@dialog.Title() {
+					{ i18n.T(ctx, "rules.activity.title") }
+				}
+				@dialog.Description() {
+					{ i18n.T(ctx, "rules.activity.description", "count", i18n.Number(ctx, 2000)) }
+				}
+			}
+			<div class={ dataDialogFormClass }>
+				@dataDialogScroll("space-y-4 pb-5") {
+					<form
+						class="flex flex-col gap-3 sm:flex-row sm:items-center"
+						hx-get={ mailRulePath("/activity/list") }
+						hx-trigger="change"
+						hx-target="#mail-rule-activity-list"
+						hx-swap="outerHTML"
+						data-mail-rule-activity-filters
+					>
+						<div class="w-full sm:w-64">
+							@mailRuleActivityRuleField(data)
+						</div>
+						<label class="flex items-center gap-2 text-sm">
+							@checkbox.Checkbox(checkbox.Props{Name: "failed", Value: "1", DefaultChecked: data.FailedOnly})
+							{ i18n.T(ctx, "rules.activity.failed_only") }
+						</label>
+					</form>
+					@MailRuleActivityList(data, now)
+				}
+				@dataDialogFooter() {
+					@mailRuleFooterButtons() {
+						<button
+							type="button"
+							class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+							data-mail-rule-activity-clear={ mailRulePath("/activity/clear") }
+						>
+							@icon.Trash2(icon.Props{Class: "size-3.5"})
+							{ i18n.T(ctx, "rules.activity.clear") }
+						</button>
+						<button { dialog.Close(ctx)... } class={ mailRulePrimaryButton }>{ i18n.T(ctx, "common.close") }</button>
+					}
+				}
+			</div>
+		}
+	}
+}
+
+// MailRuleActivityList is the activity's entries as filtered. An entry for
+// a message that is still there opens it.
+templ MailRuleActivityList(data models.MailRuleActivityData, now time.Time) {
+	<div id="mail-rule-activity-list" class="space-y-3" data-mail-rule-activity-list>
+		if len(data.Runs) == 0 {
+			<div class="rounded-lg border border-dashed border-border p-6 text-center">
+				<p class="text-sm text-muted-foreground">
+					if data.RuleID != "" || data.FailedOnly {
+						{ i18n.T(ctx, "rules.activity.no_match") }
+					} else {
+						{ i18n.T(ctx, "rules.activity.empty") }
+					}
+				</p>
+			</div>
+		} else {
+			<ul class="divide-y divide-border/60 rounded-lg border border-border bg-background/60">
+				for _, run := range data.Runs {
+					<li>
+						if run.FolderID != "" {
+							<a href={ templ.SafeURL(mailRuleActivityMessageURL(run)) } class="flex min-w-0 items-start gap-3 px-3 py-2.5 hover:bg-accent/50" data-mail-rule-activity-entry={ run.Status }>
+								@mailRuleActivityEntry(run, now)
+							</a>
+						} else {
+							<div class="flex min-w-0 items-start gap-3 px-3 py-2.5" data-mail-rule-activity-entry={ run.Status }>
+								@mailRuleActivityEntry(run, now)
+							</div>
+						}
+					</li>
+				}
+			</ul>
+			if data.More {
+				<div class="flex justify-center">
+					<button
+						type="button"
+						class={ mailRuleCancelButton }
+						hx-get={ mailRuleActivityMorePath(data) }
+						hx-target="#mail-rule-activity-list"
+						hx-swap="outerHTML"
+						data-mail-rule-activity-more
+					>{ i18n.T(ctx, "rules.activity.more") }</button>
+				</div>
+			}
+		}
+	</div>
+}
+
+templ mailRuleActivityEntry(run models.MailRuleRun, now time.Time) {
+	<span class="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+		switch run.Status {
+			case models.MailRuleRunApplied:
+				@icon.CircleCheck(icon.Props{Class: "size-4 text-emerald-600 dark:text-emerald-400"})
+			case models.MailRuleRunFailed:
+				@icon.CircleAlert(icon.Props{Class: "size-4 text-destructive"})
+			default:
+				@icon.CircleMinus(icon.Props{Class: "size-4 text-muted-foreground"})
+		}
+	</span>
+	<span class="min-w-0 flex-1">
+		<span class="block truncate text-sm">
+			if run.MessageID == 0 {
+				{ mailRuleSentence(mailrules.DetailText(ctx, run.Detail)) }
+			} else if run.Subject != "" {
+				{ i18n.Subject(ctx, run.Subject) }
+			} else {
+				<span class="text-muted-foreground">{ i18n.T(ctx, "rules.activity.no_subject") }</span>
+			}
+		</span>
+		<span class={ "block truncate text-xs", templ.KV("text-destructive", run.Status == models.MailRuleRunFailed), templ.KV("text-muted-foreground", run.Status != models.MailRuleRunFailed) }>
+			{ mailRuleActivityDetail(ctx, run) }
+		</span>
+	</span>
+	<time class="shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums" datetime={ run.CreatedAt.Format(time.RFC3339) }>{ mailRuleActivityTime(ctx, run.CreatedAt, now) }</time>
+}
+
+// mailRuleCategoriesField is a categories field: the chosen categories as
+// chips, the rules' other categories to choose from, and a new one added
+// from what was typed. It sends one "tags" value per category.
+templ mailRuleCategoriesField(id string, chosen, all []string) {
+	@combobox.Combobox(combobox.Props{Name: "tags", Multiple: true, DefaultValues: chosen}) {
+		@combobox.ChipsField(combobox.ChipsFieldProps{ID: id, Placeholder: i18n.T(ctx, "rules.categories_placeholder"), Class: "min-h-9 py-1"})
+		// A field without categories yet shows no empty list.
+		@combobox.Content(combobox.ContentProps{Class: "data-empty:hidden"}) {
+			@combobox.List() {
+				for _, tag := range mailRuleCategoryChoices(all, chosen) {
+					@combobox.Item(combobox.ItemProps{Value: tag}) {
+						{ tag }
+					}
+				}
+				@combobox.Create(combobox.CreateProps{Label: mailRuleCategoryAddLabel(ctx)})
+			}
+		}
+	}
+}

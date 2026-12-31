@@ -1,0 +1,71 @@
+package views
+
+import (
+	selectcomp "kuldeep/components/select"
+	"kuldeep/internal/assetver"
+	"kuldeep/internal/buildinfo"
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/updatecheck"
+)
+
+// PublicPageCorners sits in the corners of the pages shown before sign-in,
+// away from their controls: a language picker at the top and Kuldeep's version
+// at the bottom. A language picked here is saved as the user's language once
+// they sign in.
+templ PublicPageCorners() {
+	<div class="absolute right-4 top-4 z-40" data-public-language>
+		@selectcomp.Select(selectcomp.Props{ID: "public-language", Name: "public_language", DefaultValue: string(i18n.FromContext(ctx)), InputAttributes: templ.Attributes{"data-public-language-input": ""}}) {
+			@selectcomp.Trigger(selectcomp.TriggerProps{Class: "h-8 min-w-28 bg-background/80 text-xs", Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "settings.regional.language.title")}}) {
+				@selectcomp.Value() {
+					{ i18n.NativeName(i18n.FromContext(ctx)) }
+				}
+			}
+			@selectcomp.Content() {
+				for _, locale := range i18n.Locales() {
+					@selectcomp.Item(selectcomp.ItemProps{Value: string(locale), Attributes: templ.Attributes{"lang": string(locale)}}) {
+						{ i18n.NativeName(locale) }
+					}
+				}
+			}
+		}
+	</div>
+	{{ info := buildinfo.Get() }}
+	if versionURL := publicVersionURL(info); versionURL != "" {
+		<a href={ templ.SafeURL(versionURL) } target="_blank" rel="noopener noreferrer" class="fixed bottom-3 right-4 z-30 font-mono text-[11px] text-muted-foreground/70 hover:text-foreground hover:underline underline-offset-2" data-public-version>
+			{ publicVersionLabel(info) }
+		</a>
+	} else {
+		<span class="fixed bottom-3 right-4 z-30 font-mono text-[11px] text-muted-foreground/70" data-public-version>{ publicVersionLabel(info) }</span>
+	}
+	<script src={ assetver.URL("/assets/js/public-language.js") } defer></script>
+}
+
+// publicVersionLabel is the short version shown before sign-in: the release,
+// such as "Kuldeep v0.14.0", or the commit of a build from source, such as
+// "Kuldeep dev · 7e36941".
+func publicVersionLabel(info buildinfo.Info) string {
+	if info.Release() {
+		return "Kuldeep " + info.Version
+	}
+	if commit := info.ShortCommit(); commit != "" {
+		return "Kuldeep dev · " + commit
+	}
+	return "Kuldeep dev"
+}
+
+// publicVersionURL links the version to its release on GitHub, or to its
+// commit for a build from source. Kuldeep can't tell whether a local commit was
+// pushed, so that link may not lead anywhere, as in the About tab.
+func publicVersionURL(info buildinfo.Info) string {
+	repositoryURL := updatecheck.Default.RepositoryURL()
+	if repositoryURL == "" {
+		return ""
+	}
+	if info.Release() {
+		return repositoryURL + "/releases/tag/" + info.Version
+	}
+	if info.Commit != "" {
+		return repositoryURL + "/commit/" + info.Commit
+	}
+	return repositoryURL
+}

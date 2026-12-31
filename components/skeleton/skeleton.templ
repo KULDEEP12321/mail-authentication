@@ -1,0 +1,26 @@
+package skeleton
+
+import "kuldeep/utils"
+
+type Props struct {
+	ID         string
+	Class      string
+	Attributes templ.Attributes
+}
+
+// Skeleton renders v2's skeleton. Kuldeep: templUI's smaller corner radius,
+// which Kuldeep's loading placeholders were drawn with.
+templ Skeleton(props ...Props) {
+	{{ var p Props }}
+	if len(props) > 0 {
+		{{ p = props[0] }}
+	}
+	<div
+		if p.ID != "" {
+			id={ p.ID }
+		}
+		data-slot="skeleton"
+		class={ utils.CN("animate-pulse rounded bg-muted", p.Class) }
+		{ p.Attributes... }
+	></div>
+}

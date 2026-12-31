@@ -1,0 +1,407 @@
+/* === MINIMAL THEME === */
+
+[data-theme="minimal"] {
+  --radius: 0px;
+  --foreground: #0a0a0a;
+  --card: #f2f2f2;
+  --card-foreground: #0a0a0a;
+  --popover: #f2f2f2;
+  --popover-foreground: #0a0a0a;
+  --primary: #0a0a0a;
+  --primary-foreground: #ffffff;
+  --secondary: #ebebeb;
+  --secondary-foreground: #0a0a0a;
+  --muted: #ebebeb;
+  --muted-foreground: #5c5c5c;
+  --accent: #eeeeee;
+  --accent-foreground: #0a0a0a;
+  --destructive: #c81e1e;
+  --success: #2f6f4e;
+  --border: #cccccc;
+  --input: #cccccc;
+  --ring: #0a0a0a;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #4a4a4a;
+  --sidebar-primary: #0a0a0a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ebebeb;
+  --sidebar-accent-foreground: #0a0a0a;
+  --sidebar-border: #d9d9d9;
+  --sidebar-ring: #0a0a0a;
+  /* The logo keeps its own copper; see .kuldeep-logo in input.css. */
+  --kuldeep-logo: #c2702f;
+  --paper: #ffffff;
+  --paper-foreground: #0a0a0a;
+  --copper: #0a0a0a;
+  --brass: #737373;
+  --ink: #0a0a0a;
+}
+
+/* The flat look: no shadows, plain surfaces and outlined cards. Minimal
+   always has it; a Custom theme has it when built flat. */
+[data-depth="flat"] {
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-raised: none;
+  --shadow-emboss: none;
+  --shadow-inset: none;
+  --shadow-paper: none;
+  --mail-header-shade: none;
+  --shadow-button: none;
+  --shadow-button-pressed: none;
+}
+
+[data-theme="minimal"].dark {
+  --foreground: #fafafa;
+  --card: #161616;
+  --card-foreground: #fafafa;
+  --popover: #161616;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #0a0a0a;
+  --secondary: #1f1f1f;
+  --secondary-foreground: #fafafa;
+  --muted: #1f1f1f;
+  --muted-foreground: #a8a8a8;
+  --accent: #1f1f1f;
+  --accent-foreground: #fafafa;
+  --destructive: #f87171;
+  --success: #7ba88a;
+  --border: #3a3a3a;
+  --input: #3a3a3a;
+  --ring: #fafafa;
+  --sidebar: #0f0f0f;
+  --sidebar-foreground: #a3a3a3;
+  --sidebar-primary: #fafafa;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #2e2e2e;
+  --sidebar-ring: #fafafa;
+  /* The logo keeps its own copper; see .kuldeep-logo in input.css. */
+  --kuldeep-logo: #c2702f;
+  --paper: #0a0a0a;
+  --paper-foreground: #fafafa;
+  --copper: #fafafa;
+  --brass: #a3a3a3;
+  --ink: #fafafa;
+}
+
+/* === LOOK === */
+/* Rules for the flat look are keyed to data-depth and square controls to
+   data-corners, so a Custom theme can have them too. Minimal's own color
+   choices, such as black selection bars, stay keyed to data-theme. */
+
+[data-depth="flat"] .surface-desk {
+  background: var(--background);
+}
+
+[data-depth="flat"] .surface-leather {
+  background: var(--sidebar);
+}
+
+[data-depth="flat"] .surface-paper {
+  background: var(--paper);
+  color: var(--paper-foreground);
+  box-shadow: none;
+}
+
+[data-depth="flat"].dark .surface-paper {
+  background: var(--paper);
+  color: var(--paper-foreground);
+}
+
+/* The reader's sheet fills its pane instead of floating inside its inset.
+   Minimal's paper is its background anyway; a Custom theme's paper is not. */
+[data-depth="flat"] .mail-view-frame {
+  background: var(--paper);
+}
+
+[data-depth="flat"] .raised {
+  box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+}
+
+[data-depth="flat"] .btn-skeuo {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+}
+
+[data-depth="flat"] .btn-skeuo:hover {
+  background: color-mix(in srgb, var(--primary) 90%, #000);
+}
+
+[data-depth="flat"] .btn-skeuo:active {
+  box-shadow: none;
+  transform: none;
+}
+
+[data-depth="flat"] .envelope {
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+
+[data-theme="minimal"]:not(.dark) .envelope {
+	border-color: #b4b4b4;
+}
+
+[data-depth="flat"] .envelope:hover {
+  box-shadow: none;
+  transform: none;
+  border-color: color-mix(in srgb, var(--foreground) 20%, transparent);
+}
+
+/* The accent here is the text color, so unread cards can't stand out by color.
+   They take the page background (lighter than a card in light mode, darker in
+   dark) and an outline in the text color, or in the Unread color once it is
+   set. */
+[data-theme="minimal"] .mail-list-item[data-is-read="false"]:not([data-mail-selected]) > a.mail-list-card.envelope,
+[data-theme="minimal"] .mail-list-item[data-is-read="false"]:not([data-mail-selected]) > a.mail-list-card.envelope:hover {
+  background: var(--background);
+  border-color: var(--unread, var(--foreground));
+}
+
+/* Highlighted unread rows get less of a tint here: black or white at the usual
+   strength would stand out more than the open row. */
+[data-theme="minimal"] #mail-list-scroll[data-mail-highlight-unread] {
+  --unread-tint: 6%;
+  --unread-tint-hover: 10%;
+}
+
+[data-depth="flat"] .envelope-active {
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--foreground) 7%, var(--background));
+  box-shadow: inset 3px 0 0 var(--primary), inset 0 0 0 1px color-mix(in srgb, var(--primary) 42%, transparent);
+}
+
+[data-theme="minimal"]:not(.dark) .envelope-active {
+  border: 1px solid #b4b4b4;
+  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+  box-shadow: inset 3px 0 0 #000000, inset 0 0 0 1px #000000;
+}
+
+[data-depth="flat"] .compose-titlebar {
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border);
+}
+
+[data-depth="flat"] .compose-body {
+  background: var(--background);
+}
+
+[data-depth="flat"] .compose-fields {
+  border-bottom: 1px solid var(--border);
+}
+
+[data-depth="flat"] .compose-field-row {
+  border-bottom: 1px solid var(--border);
+}
+
+[data-depth="flat"] .compose-field-label {
+  color: var(--muted-foreground);
+}
+
+[data-depth="flat"] .compose-toolbar {
+  background: var(--muted);
+  border-bottom: 1px solid var(--border);
+}
+
+[data-depth="flat"] .compose-footer {
+  border-top: 1px solid var(--border);
+  background: var(--muted);
+}
+
+[data-depth="flat"] .compose-send-btn {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+[data-depth="flat"] .compose-send-btn:hover {
+  background: color-mix(in srgb, var(--primary) 90%, #000);
+  box-shadow: none;
+}
+
+[data-depth="flat"] .compose-send-btn:active {
+  box-shadow: none;
+  transform: none;
+}
+
+[data-depth="flat"] .compose-draft-btn {
+  background: var(--muted);
+  box-shadow: none;
+}
+
+[data-depth="flat"] .compose-draft-btn:hover {
+  background: color-mix(in srgb, var(--muted) 80%, transparent);
+  box-shadow: none;
+}
+
+[data-depth="flat"] .compose-seal {
+  background: var(--primary);
+  box-shadow: none;
+}
+
+[data-depth="flat"] .divider-etched {
+  background: var(--border);
+}
+
+[data-theme="minimal"]:not(.dark) [data-view-mode="table"] .mail-list-item,
+[data-theme="minimal"]:not(.dark) .mail-list-table-skeleton {
+  border-bottom-color: #c6c6c6;
+}
+
+/* The selected row's border (input.css) is the text color on every side here.
+   Not a color of its own, so the theme builder doesn't list it. */
+[data-theme="minimal"]:not(.dark) [data-view-mode="table"] .mail-list-item > a {
+  --table-pick-edge: var(--foreground);
+  --table-pick-bar: var(--foreground);
+}
+
+[data-theme="minimal"]:not(.dark) [data-view-mode="table"] .mail-list-item > a.envelope-active,
+[data-theme="minimal"]:not(.dark) [data-view-mode="table"] .mail-list-item[data-mail-selected] > a,
+[data-theme="minimal"]:not(.dark) [data-view-mode="table"] .mail-list-item > a[data-mail-selected] {
+  background: color-mix(in srgb, var(--foreground) 8%, var(--background));
+}
+
+[data-depth="flat"] [data-folder-unread],
+[data-depth="flat"] #mail-folder-count {
+  box-shadow: none;
+}
+
+[data-depth="flat"] .empty-icon-box {
+  box-shadow: none;
+  border: 2px solid var(--border);
+}
+
+[data-corners="square"] .empty-icon-box {
+  border-radius: 0;
+}
+
+[data-theme="minimal"]:not(.dark) .settings-select .select-trigger:hover {
+  background: var(--secondary);
+}
+
+[data-theme="minimal"]:not(.dark) .compose-from-trigger:hover,
+[data-theme="minimal"]:not(.dark) .compose-from-trigger:focus-visible,
+[data-theme="minimal"]:not(.dark) .email-translation-language-trigger:hover,
+[data-theme="minimal"]:not(.dark) .email-translation-language-trigger:focus-visible {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+[data-theme="minimal"]:not(.dark) .settings-select .select-content,
+[data-theme="minimal"]:not(.dark) .settings-select-menu {
+  background: var(--background);
+}
+
+/* On phones a settings list opens in the phone sheet, which is then the
+   panel. */
+[data-theme="minimal"]:not(.dark) [data-slot="drawer-popup"]:has([data-phone-sheet-body] > .settings-select-menu) {
+  --drawer-bleed-background: var(--background);
+  background: var(--background);
+}
+
+[data-theme="minimal"]:not(.dark) .compose-from-menu,
+[data-theme="minimal"]:not(.dark) .email-translation-language-menu {
+  background: var(--background);
+}
+
+[data-theme="minimal"]:not(.dark) .settings-select .select-content > .sticky,
+[data-theme="minimal"]:not(.dark) .settings-select-menu > .sticky {
+  background: var(--background);
+}
+
+[data-theme="minimal"]:not(.dark) [data-compose-autosave-conditions-menu] {
+  background: var(--background);
+}
+
+[data-theme="minimal"]:not(.dark) [data-compose-autosave-conditions-menu] [data-compose-autosave-condition-item]:hover,
+[data-theme="minimal"]:not(.dark) [data-compose-autosave-conditions-menu] [data-compose-autosave-condition-item]:focus-visible {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+[data-theme="minimal"]:not(.dark) [data-avatar-admin] .select-content {
+  background: var(--background);
+}
+
+[data-theme="minimal"]:not(.dark) .settings-select .select-item:hover,
+[data-theme="minimal"]:not(.dark) .settings-select .select-item:focus-visible,
+[data-theme="minimal"]:not(.dark) .settings-select-menu .select-item:hover,
+[data-theme="minimal"]:not(.dark) .settings-select-menu .select-item:focus-visible,
+[data-theme="minimal"]:not(.dark) .settings-select-menu .select-item[data-highlighted],
+[data-theme="minimal"]:not(.dark) .settings-select-menu .select-item[data-selected] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+[data-theme="minimal"]:not(.dark) .compose-from-menu .compose-from-item:hover,
+[data-theme="minimal"]:not(.dark) .compose-from-menu .compose-from-item:focus-visible,
+[data-theme="minimal"]:not(.dark) .compose-from-menu .compose-from-item[data-compose-account-selected="true"],
+[data-theme="minimal"]:not(.dark) .email-translation-language-menu .email-translation-language-item:hover,
+[data-theme="minimal"]:not(.dark) .email-translation-language-menu .email-translation-language-item:focus-visible,
+[data-theme="minimal"]:not(.dark) .email-translation-language-menu .email-translation-language-item[data-translation-language-selected="true"] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+[data-theme="minimal"]:not(.dark) [data-avatar-admin] .select-item:hover,
+[data-theme="minimal"]:not(.dark) [data-avatar-admin] .select-item:focus-visible,
+[data-theme="minimal"]:not(.dark) [data-avatar-admin] .select-item[data-highlighted],
+[data-theme="minimal"]:not(.dark) [data-avatar-admin] .select-item[data-selected] {
+  background: var(--secondary);
+  color: var(--foreground);
+}
+
+/* === SQUARE CORNERS === */
+/* Controls that are round whatever the radius. */
+
+[data-corners="square"] [data-slot="switch"] {
+  border-radius: 0;
+}
+
+[data-corners="square"] [data-slot="switch-thumb"] {
+  border-radius: 0;
+  height: 0.9rem;
+  width: 0.9rem;
+  margin-left: 0.010rem;
+  box-shadow: none;
+}
+
+[data-corners="square"] [data-slot="switch-thumb"][data-checked] {
+  translate: 1.0625rem 0;
+}
+
+[data-corners="square"] [data-slot="switch"]:has(+ input[data-mail-filter-input]) > [data-slot="switch-thumb"] {
+  height: 0.75rem;
+  width: 0.75rem;
+  margin-left: 0;
+}
+
+[data-corners="square"] [data-slot="switch"]:has(+ input[data-mail-filter-input]) > [data-slot="switch-thumb"][data-checked] {
+  translate: 1rem 0;
+}
+
+/* Mail list rows use small type, so their secondary text gets a stronger
+   color than the rest of the app. */
+[data-theme="minimal"] .mail-list-item {
+  --muted-foreground: #4d4d4d;
+}
+
+[data-theme="minimal"].dark .mail-list-item {
+  --muted-foreground: #bababa;
+}
+
+[data-theme="minimal"] [data-view-mode="table"] .mail-list-table-row [data-mail-table-cell="date"] .mail-unread-dot {
+  background: var(--unread, var(--foreground));
+  box-shadow: none;
+}
+
+/* Unread table rows take the page background, like unread cards. */
+[data-theme="minimal"] [data-view-mode="table"] .mail-list-table-row[data-is-read="false"]:not([data-mail-selected]) > a.envelope:not(.envelope-active) {
+  background: var(--background);
+}
+
+[data-theme="minimal"] [data-view-mode="table"] .mail-list-table-row[data-is-read="false"]:not([data-mail-selected]) > a.envelope:not(.envelope-active):hover {
+  background: color-mix(in srgb, var(--foreground) 3%, var(--background));
+}

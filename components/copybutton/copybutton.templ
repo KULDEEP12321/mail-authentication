@@ -1,0 +1,76 @@
+// shadcn-templ v2's copy button. The CLI doesn't offer it (it isn't in the
+// registry), so it was copied from the module's components/copybutton.
+// Kuldeep's changes are listed in internal_notes/shadcn-templ-migration-plan.md.
+package copybutton
+
+import (
+	"kuldeep/components/button"
+	"kuldeep/components/icon"
+	"kuldeep/utils"
+)
+
+type Props struct {
+	ID       string           // Optional button ID
+	Class    string           // Custom CSS classes
+	Attrs    templ.Attributes // Additional HTML attributes
+	TargetID string           // ID of the element to copy from, unless Value is set
+	// Value is the text to copy, shadcn's CopyButton value: a highlighted
+	// code block copies its raw source, not its rendered lines.
+	Value string
+	// Kuldeep: Label is shown next to the icon, on a small outlined button.
+	Label string
+}
+
+templ CopyButton(props Props) {
+	{{ var p = props }}
+	if p.ID == "" {
+		{{ p.ID = "copybutton-" + utils.RandomID() }}
+	}
+	<div
+		data-templ-copy-button
+		if p.TargetID != "" {
+			data-templ-target-id={ p.TargetID }
+		}
+		if p.Value != "" {
+			data-templ-value={ p.Value }
+		}
+		class="inline-block"
+	>
+		// Kuldeep: Lucide icons from the icon component, so Express draws its
+		// own, and the labelled variant Mail operations uses.
+		if p.Label != "" {
+			@button.Button(button.Props{
+				ID:         p.ID,
+				Class:      utils.CN("h-7 gap-1.5 px-2.5 text-xs", p.Class),
+				Attributes: p.Attrs,
+				Size:       button.SizeSm,
+				Variant:    button.VariantOutline,
+				Type:       button.TypeButton,
+			}) {
+				<span data-templ-copy-icon-clipboard>
+					@icon.Clipboard(icon.Props{Class: "size-3.5"})
+				</span>
+				<span data-templ-copy-icon-check class="hidden">
+					@icon.Check(icon.Props{Class: "size-3.5"})
+				</span>
+				{ p.Label }
+			}
+		} else {
+			@button.Button(button.Props{
+				ID:         p.ID,
+				Class:      utils.CN("h-7 w-7 text-muted-foreground hover:text-accent-foreground", p.Class),
+				Attributes: p.Attrs,
+				Size:       button.SizeIcon,
+				Variant:    button.VariantGhost,
+				Type:       button.TypeButton,
+			}) {
+				<span data-templ-copy-icon-clipboard>
+					@icon.Clipboard(icon.Props{Class: "size-4"})
+				</span>
+				<span data-templ-copy-icon-check class="hidden">
+					@icon.Check(icon.Props{Class: "size-4"})
+				</span>
+			}
+		}
+	</div>
+}

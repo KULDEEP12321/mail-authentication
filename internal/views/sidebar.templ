@@ -1,0 +1,1792 @@
+package views
+
+import (
+	"context"
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/assetver"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+
+	"kuldeep/internal/auth"
+	"kuldeep/internal/mail/keywords"
+	"kuldeep/internal/models"
+
+	"kuldeep/components/collapsible"
+	"kuldeep/components/dialog"
+	"kuldeep/components/dropdownmenu"
+	"kuldeep/components/icon"
+	"kuldeep/components/input"
+	"kuldeep/components/popover"
+	"kuldeep/components/radiogroup"
+	"kuldeep/components/tooltip"
+)
+
+templ Sidebar(accounts []models.Account, activeFolder string, width string, uiSettings map[string]string, scheduledCount int, filters models.EmailFilters) {
+	<aside class="app-drawer flex flex-col surface-leather text-sidebar-foreground h-full overflow-hidden" style={ "width:" + width } data-app-sidebar>
+		@SidebarHeader(accounts, "mail")
+		@MailSidebarBody(accounts, activeFolder, uiSettings, scheduledCount, filters)
+		@SidebarFooter()
+	</aside>
+}
+
+templ ContactsSidebar(accounts []models.Account, activeFolder string, width string, uiSettings map[string]string, filters models.ContactFilters) {
+	<aside class="app-drawer flex flex-col surface-leather text-sidebar-foreground h-full overflow-hidden" style={ "width:" + width } data-app-sidebar>
+		@SidebarHeader(accounts, "contacts")
+		@ContactsSidebarBody(accounts, activeFolder, uiSettings, filters)
+		@SidebarFooter()
+	</aside>
+}
+
+templ MailSidebarBody(accounts []models.Account, activeFolder string, uiSettings map[string]string, scheduledCount int, filters models.EmailFilters) {
+	<div id="sidebar-app-body" class="flex min-h-0 flex-1 flex-col" data-sidebar-app-body="mail">
+		<div class="px-4 pb-4" data-sidebar-create>
+			<button id="sidebar-compose-btn" type="button" data-on-click='["openNewCompose"]' class="btn-skeuo flex cursor-pointer items-center justify-center gap-2 w-full h-10 rounded-lg text-sidebar-primary-foreground font-semibold text-sm">
+				@icon.Pen(icon.Props{Class: "size-4"})
+				{ i18n.T(ctx, "mail.compose") }
+			</button>
+		</div>
+		<hr class="divider-etched mx-4"/>
+		@SidebarFolderTree(accounts, activeFolder, uiSettings, scheduledCount, filters)
+		@SidebarContextMenu()
+	</div>
+}
+
+// SidebarContextMenu opens where a folder or an account is right-clicked.
+// app.js places it and shows the items that apply to what was clicked.
+templ SidebarContextMenu() {
+	<div class="contents" data-sidebar-context-menu>
+		@popover.Popover(popover.Props{ID: "sidebar-context-menu"}) {
+			<span class="pointer-events-none fixed left-0 top-0 size-px" aria-hidden="true" data-point-popover-anchor { popover.Anchor(ctx)... }></span>
+			@popover.Content(popover.ContentProps{
+				Side:  popover.SideBottom, Align: popover.AlignStart,
+				SideOffset:     2,
+				Class:      "z-50 " + fitMenuWidth + " rounded-md border border-border bg-popover p-1 shadow-md focus:outline-none",
+				Attributes: templ.Attributes{"role": "menu", "aria-label": i18n.T(ctx, "mail.folder_menu.label")},
+			}) {
+				@dropdownmenu.Label(dropdownmenu.LabelProps{Class: sidebarContextTitleClass, Attributes: templ.Attributes{"data-sidebar-context-title": ""}})
+				@sidebarContextItem("mark-read", i18n.T(ctx, "mail.folder_menu.mark_read"), "") {
+					@icon.CheckCheck(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("empty-trash", i18n.T(ctx, "mail.folder_menu.empty_trash"), "text-destructive "+menuDestructiveClass) {
+					@icon.Trash2(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("spam-to-trash", i18n.T(ctx, "mail.folder_menu.spam_to_trash"), "") {
+					@icon.Trash2(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("sync-account", i18n.T(ctx, "mail.folder_menu.sync_account"), "") {
+					@icon.RefreshCw(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("mailbox-size", i18n.T(ctx, "mail.folder_menu.mailbox_size"), "") {
+					@icon.ChartPie(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextRulesItem()
+				@sidebarContextItem("new-folder", i18n.T(ctx, "mail.folder_menu.new_folder"), "") {
+					@icon.FolderPlus(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("new-subfolder", i18n.T(ctx, "mail.folder_menu.new_subfolder"), "") {
+					@icon.FolderPlus(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("new-label", i18n.T(ctx, "mail.folder_menu.new_label"), "") {
+					@icon.Tag(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("folder-appearance", i18n.T(ctx, "mail.folder_menu.appearance"), "") {
+					@icon.Palette(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("hide-folder", i18n.T(ctx, "mail.folder_menu.hide_from_sidebar"), "") {
+					@icon.EyeOff(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("hide-tag", i18n.T(ctx, "mail.folder_menu.hide_from_sidebar"), "") {
+					@icon.EyeOff(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("rename-folder", i18n.T(ctx, "mail.folder_menu.rename_folder"), "") {
+					@icon.FolderPen(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("rename-label", i18n.T(ctx, "mail.folder_menu.rename_label"), "") {
+					@icon.Pencil(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("move-folder", i18n.T(ctx, "mail.folder_menu.move_folder"), "") {
+					@icon.FolderInput(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("restore-folder", i18n.T(ctx, "mail.folder_menu.restore_folder"), "") {
+					@icon.FolderOutput(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("delete-folder", i18n.T(ctx, "mail.folder_menu.delete_folder"), "text-destructive "+menuDestructiveClass) {
+					@icon.FolderX(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("delete-label", i18n.T(ctx, "mail.folder_menu.delete_label"), "text-destructive "+menuDestructiveClass) {
+					@icon.Trash2(icon.Props{Class: "size-4"})
+				}
+			}
+		}
+	</div>
+}
+
+// fitMenuWidth makes a menu as wide as its longest item, so no item wraps,
+// from a least width up to what fits the window; an item longer than that
+// is cut short. On phones a menu that opens as a sheet takes the screen's
+// width instead (mobile-sheet).
+const fitMenuWidth = "w-max min-w-52 max-w-[min(22rem,calc(100vw-1rem))]"
+
+// sidebarContextTitleClass is a sidebar menu's title, the folder's or the
+// account's name: it takes the width the items give the menu, cut short,
+// rather than widening it.
+const sidebarContextTitleClass = "w-0 min-w-full truncate text-xs font-medium text-muted-foreground"
+
+templ sidebarContextItem(action string, label string, class string) {
+	@dropdownmenu.Item(dropdownmenu.ItemProps{Class: class, Attributes: templ.Attributes{"role": "menuitem", "data-sidebar-context-action": action}}) {
+		@sidebarContextItemText(label) {
+			{ children... }
+		}
+	}
+}
+
+// sidebarContextItemText is a sidebar menu item's icon (children) and words,
+// on one line.
+templ sidebarContextItemText(label string) {
+	<span class="flex min-w-0 items-center gap-2 whitespace-nowrap">
+		{ children... }
+		<span class="truncate">{ label }</span>
+	</span>
+}
+
+// sidebarContextRulesItem opens the rules that move mail into the folder,
+// with how many there are beside it.
+templ sidebarContextRulesItem() {
+	@dropdownmenu.Item(dropdownmenu.ItemProps{Class: "gap-3", Attributes: templ.Attributes{"role": "menuitem", "data-sidebar-context-action": "folder-rules"}}) {
+		@sidebarContextItemText(i18n.T(ctx, "mail.folder_menu.rules")) {
+			@icon.ListFilter(icon.Props{Class: "size-4"})
+		}
+		@folderRulesCount()
+	}
+}
+
+// folderRulesCount is how many rules move mail into a folder, beside the
+// Rules item of the folder's menus, as the unread count is beside a folder.
+// app.js loads it only when the menu opens (loadFolderRulesCount). Until
+// the number comes it is a blank pill, there from the start so the menu is
+// placed with its room and doesn't widen once open. It sits closer to the
+// item's right edge than text does, as far from it as from the top and
+// bottom. Its corners follow the theme's, as the unread count's do, and
+// Express shows it as its counts (express.css).
+templ folderRulesCount() {
+	<span data-loading class="-mr-0.5 ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-foreground/10 px-1.5 text-[11px] font-semibold tabular-nums text-foreground data-[loading]:animate-pulse" data-folder-rules-count></span>
+}
+
+templ ContactsSidebarBody(accounts []models.Account, activeFolder string, uiSettings map[string]string, filters models.ContactFilters) {
+	<div id="sidebar-app-body" class="flex min-h-0 flex-1 flex-col" data-sidebar-app-body="contacts">
+		<div class="px-4 pb-4" data-sidebar-create>
+			<div class="inline-flex w-full items-stretch rounded-lg shadow-sm">
+				// The new contact dialog is on the contacts page, over the contact
+				// being read.
+				<button { dialog.TriggerFor(contactNewDialogID)... } class="btn-skeuo flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-l-lg rounded-r-none text-sidebar-primary-foreground font-semibold text-sm" data-contact-edit-trigger data-contact-edit-dialog={ contactNewDialogID }>
+					@icon.UserPlus(icon.Props{Class: "size-4"})
+					{ i18n.T(ctx, "contacts.new") }
+				</button>
+				<div class="contents">
+					@dropdownmenu.DropdownMenu() {
+						<button { dropdownmenu.Trigger(ctx)... } class="btn-skeuo inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-l-none rounded-r-lg border-l border-sidebar-border/70 text-sidebar-primary-foreground" aria-label={ i18n.T(ctx, "contacts.actions") }>
+							@icon.EllipsisVertical(icon.Props{Class: "size-4"})
+						</button>
+						@dropdownmenu.Content(dropdownmenu.ContentProps{Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd, Class: "w-44 normal-case tracking-normal"}) {
+							<button { dialog.TriggerFor("contacts-import-dialog")... } class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground">
+								@icon.Upload(icon.Props{Class: "size-4 text-muted-foreground"})
+								{ i18n.T(ctx, "contacts.import_vcard") }
+							</button>
+							<a href="/api/contacts/export" class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground">
+								@icon.Download(icon.Props{Class: "size-4 text-muted-foreground"})
+								{ i18n.T(ctx, "contacts.export_all") }
+							</a>
+						}
+					}
+				</div>
+			</div>
+		</div>
+		<hr class="divider-etched mx-4"/>
+		<nav class="flex-1 overflow-y-auto px-3 pt-2 pb-3">
+			@ContactsSidebarItem("", i18n.T(ctx, "contacts.all"), filters)
+			@ContactsSidebarItem("stored_in:local", i18n.T(ctx, "contacts.local"), filters)
+			for _, account := range accounts {
+				if contactSidebarAccountVisible(account) {
+					@ContactsSidebarAccountSection(account, filters, uiSettings)
+				}
+			}
+		</nav>
+		// Below the scrolling address books, always in view.
+		<div class="shrink-0 px-3 pb-2" data-contacts-sidebar-trash>
+			<hr class="divider-etched mx-1 mb-2"/>
+			@ContactsSidebarUnresolvedItem()
+			@ContactsSidebarTrashItem(filters)
+		</div>
+		@ContactsSidebarContextMenu()
+		@ContactsBookStopDialog()
+	</div>
+}
+
+templ ContactsSidebarAccountSection(account models.Account, filters models.ContactFilters, uiSettings map[string]string) {
+	{{ active := contactSidebarAccountActive(account, filters) }}
+	{{ sectionID := contactSidebarAccountSectionID(account) }}
+	{{ collapsed := sidebarAccountCollapsed(uiSettings, sectionID, active) }}
+	<div class="mb-1.5" data-sidebar-account={ sectionID } data-sidebar-account-active?={ active } data-sidebar-account-collapsed={ fmt.Sprintf("%t", collapsed) }>
+		@contactSidebarRow(contactSidebarMenuTarget{Kind: "heading", AccountID: account.ID, Provider: account.ContactSyncProvider, Name: contactSidebarAccountName(account)}, "right-7 top-1/2 -translate-y-1/2") {
+			<button
+				type="button"
+				class="sidebar-account-toggle flex w-full items-center gap-2.5 px-2 py-2 text-sm font-semibold text-sidebar-accent-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+				data-sidebar-account-toggle={ sectionID }
+				aria-expanded={ fmt.Sprintf("%t", !collapsed) }
+			>
+				<div class="account-color-marker size-2.5 shrink-0" style={ accountColorStyle(account.Color) } data-account-marker={ account.ID }></div>
+				<span class="flex-1 truncate text-left group-hover/row:pr-6 group-focus-within/row:pr-6">{ contactSidebarAccountName(account) }</span>
+				// The row's menu button takes its place while it shows.
+				<span class="contents group-hover/row:hidden group-focus-within/row:hidden">
+					@sidebarAccountPaused(account)
+				</span>
+				@icon.ChevronDown(icon.Props{Class: "sidebar-account-chevron size-3.5 shrink-0 text-sidebar-foreground transition-transform duration-200"})
+			</button>
+		}
+		<div class="sidebar-account-folders" data-sidebar-account-folders={ sectionID }>
+			<div class="sidebar-account-folders-inner space-y-px mt-0.5">
+				if len(account.ContactAddressBooks) > 0 {
+					for _, book := range account.ContactAddressBooks {
+						@ContactsSidebarBookItem(account, book, filters)
+					}
+				} else {
+					@ContactsSidebarAccountItem(account, filters)
+				}
+				if contactSidebarHasBooks(account) {
+					@ContactsSidebarOtherBooks(account)
+				}
+			</div>
+		</div>
+	</div>
+}
+
+templ ContactsSidebarItem(target string, label string, filters models.ContactFilters) {
+	{{ active := contactSidebarActiveTarget(filters) == target }}
+	{{ menu := contactSidebarMenuTarget{Kind: "all", Name: label} }}
+	if target == "stored_in:local" {
+		{{ menu = contactSidebarMenuTarget{Kind: "local", Place: "local", Name: label} }}
+	}
+	@contactSidebarRow(menu, "right-1 top-1/2 -translate-y-1/2") {
+		@contactsSidebarItemLink(target, label, filters, active)
+	}
+}
+
+templ contactsSidebarItemLink(target string, label string, filters models.ContactFilters, active bool) {
+	<a
+		href={ templ.URL(contactSidebarURL(filters, target)) }
+		hx-get={ templ.URL(contactSidebarURL(filters, target)) }
+		hx-target="#main-content"
+		hx-swap="outerHTML"
+		hx-push-url={ templ.URL(contactSidebarURL(filters, target)) }
+		data-contact-sidebar-link
+		data-contact-sidebar-target={ target }
+		class={
+			"flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-md text-[13px] transition-all duration-150 group-hover/row:pr-8 group-focus-within/row:pr-8",
+			templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", active),
+			templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", !active),
+		}
+	>
+		<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			// The express theme swaps these for its own icons.
+			switch target {
+				case "stored_in:local":
+					@icon.Monitor(icon.Props{Class: "size-4"})
+				default:
+					@icon.Users(icon.Props{Class: "size-4"})
+			}
+		</span>
+		<span class="flex-1 truncate">{ label }</span>
+	</a>
+}
+
+// ContactsSidebarTrashItem opens the contacts in the Trash. Its count loads
+// on its own, and again whenever contacts go to the Trash or leave it.
+templ ContactsSidebarTrashItem(filters models.ContactFilters) {
+	{{ active := contactSidebarActiveTarget(filters) == "trash" }}
+	<a
+		href={ templ.URL(contactSidebarURL(filters, "trash")) }
+		hx-get={ templ.URL(contactSidebarURL(filters, "trash")) }
+		hx-target="#main-content"
+		hx-swap="outerHTML"
+		hx-push-url={ templ.URL(contactSidebarURL(filters, "trash")) }
+		data-contact-sidebar-link
+		data-contact-sidebar-target="trash"
+		class={
+			"flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-md text-[13px] transition-all duration-150 mb-1",
+			templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", active),
+			templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", !active),
+		}
+	>
+		<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@icon.Trash2(icon.Props{Class: "size-4"})
+		</span>
+		<span class="flex-1 truncate">{ i18n.T(ctx, "folder.trash") }</span>
+		// Its own target: the link's #main-content would be inherited otherwise.
+		<span hx-get="/contacts/trash-count" hx-trigger="load, contacts-trash-changed from:body" hx-target="this" hx-swap="innerHTML" hx-push-url="false" data-contacts-trash-count></span>
+	</a>
+}
+
+// ContactsSidebarUnresolvedItem opens the resolver, which lists the synced
+// contacts that one of their places deleted. It shows only while there are
+// some: its count loads on its own, and again whenever contacts go to the
+// Trash, leave it or are resolved.
+templ ContactsSidebarUnresolvedItem() {
+	<button
+		type="button"
+		data-contacts-open-resolver
+		data-contacts-sidebar-unresolved
+		class="flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-md text-[13px] text-left transition-all duration-150 mb-1 text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground [&:not(:has([data-contacts-unresolved-number]))]:hidden"
+	>
+		<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@icon.TriangleAlert(icon.Props{Class: "size-4"})
+		</span>
+		<span class="flex-1 truncate">{ i18n.T(ctx, "contacts.unresolved.title") }</span>
+		<span hx-get="/contacts/unresolved-count" hx-trigger="load, contacts-trash-changed from:body, contacts-unresolved-changed from:body" hx-target="this" hx-swap="innerHTML" data-contacts-unresolved-count></span>
+	</button>
+}
+
+// ContactsUnresolvedCount is the count beside the sidebar's Por resolver,
+// none when nothing waits. It is solid to stand out on every theme.
+templ ContactsUnresolvedCount(count int) {
+	if count > 0 {
+		<span class="flex h-5 min-w-5 items-center justify-center rounded-md bg-amber-600 px-1.5 text-[11px] font-semibold tabular-nums text-white dark:bg-amber-400 dark:text-amber-950" data-contacts-unresolved-number>{ fmt.Sprint(count) }</span>
+	}
+}
+
+// ContactsTrashCount is the count beside the sidebar's Trash, none when it
+// is empty.
+templ ContactsTrashCount(count int) {
+	if count > 0 {
+		<span class="text-[11px] font-medium tabular-nums text-sidebar-foreground/70">{ fmt.Sprint(count) }</span>
+	}
+}
+
+templ ContactsSidebarBookItem(account models.Account, book models.ContactAddressBook, filters models.ContactFilters) {
+	{{ target := "stored_in:book:" + book.ID }}
+	{{ active := contactSidebarActiveTarget(filters) == target }}
+	@contactSidebarRow(contactSidebarMenuTarget{Kind: "book", Place: "book:" + book.ID, AccountID: account.ID, BookID: book.ID, Provider: account.ContactSyncProvider, Name: contactSidebarBookName(ctx, book)}, "right-1 top-1/2 -translate-y-1/2") {
+	<a
+		href={ templ.URL(contactSidebarURL(filters, target)) }
+		hx-get={ templ.URL(contactSidebarURL(filters, target)) }
+		hx-target="#main-content"
+		hx-swap="outerHTML"
+		hx-push-url={ templ.URL(contactSidebarURL(filters, target)) }
+		data-contact-sidebar-link
+		data-contact-sidebar-target={ target }
+		class={
+			"flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-md text-[13px] transition-all duration-150 pl-7 group-hover/row:pr-8 group-focus-within/row:pr-8",
+			templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", active),
+			templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", !active),
+		}
+	>
+		<span class="flex size-4 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@icon.BookUser(icon.Props{Class: "size-3.5"})
+		</span>
+		<span class="flex-1 truncate">{ contactSidebarBookName(ctx, book) }</span>
+	</a>
+	}
+}
+
+templ ContactsSidebarAccountItem(account models.Account, filters models.ContactFilters) {
+	{{ target := "stored_in:account:" + account.ID }}
+	{{ active := contactSidebarActiveTarget(filters) == target }}
+	@contactSidebarRow(contactSidebarMenuTarget{Kind: "account", Place: "account:" + account.ID, AccountID: account.ID, Provider: account.ContactSyncProvider, Name: contactSidebarAccountItemName(ctx, account)}, "right-1 top-1/2 -translate-y-1/2") {
+	<a
+		href={ templ.URL(contactSidebarURL(filters, target)) }
+		hx-get={ templ.URL(contactSidebarURL(filters, target)) }
+		hx-target="#main-content"
+		hx-swap="outerHTML"
+		hx-push-url={ templ.URL(contactSidebarURL(filters, target)) }
+		data-contact-sidebar-link
+		data-contact-sidebar-target={ target }
+		class={
+			"flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-md text-[13px] transition-all duration-150 pl-7 group-hover/row:pr-8 group-focus-within/row:pr-8",
+			templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", active),
+			templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", !active),
+		}
+	>
+		<span class="flex size-4 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@icon.BookUser(icon.Props{Class: "size-3.5"})
+		</span>
+		<span class="flex-1 truncate">{ contactSidebarAccountItemName(ctx, account) }</span>
+	</a>
+	}
+}
+
+// Sidebar targets name one contact filter: "" lists all, "trash" lists the
+// Trash, and "stored_in:<place>" filters by main location (Kuldeep Local,
+// accounts and address books).
+func contactSidebarURL(filters models.ContactFilters, target string) string {
+	values := url.Values{}
+	if strings.TrimSpace(filters.Query) != "" {
+		values.Set("q", strings.TrimSpace(filters.Query))
+	}
+	if target == "trash" {
+		values.Set("trash", "1")
+	} else if place, ok := strings.CutPrefix(target, "stored_in:"); ok {
+		values.Set("stored_in", place)
+	}
+	if filters.View == "table" {
+		values.Set("view", "table")
+	}
+	if encoded := values.Encode(); encoded != "" {
+		return "/contacts?" + encoded
+	}
+	return "/contacts"
+}
+
+// contactSidebarActiveTarget is the sidebar target the filters match, or
+// "-" when no item matches: several places, an origin or a sync location.
+// Mirrored by sidebarTargetFor in app.js.
+func contactSidebarActiveTarget(filters models.ContactFilters) string {
+	switch {
+	case filters.Trash:
+		return "trash"
+	case filters.Unresolved:
+		// No sidebar item lists only the contacts to resolve.
+		return "-"
+	case strings.Contains(filters.StoredIn, ","):
+		// A sidebar item stands for one place, never several.
+		return "-"
+	case filters.Source != "", filters.SaveTarget != "":
+		// No sidebar item filters by origin or sync location.
+		return "-"
+	case filters.StoredIn == "":
+		return ""
+	default:
+		return "stored_in:" + filters.StoredIn
+	}
+}
+
+// contactSidebarMenuTarget is what a contacts sidebar row's menu acts on:
+// all contacts, Kuldeep Local, an account's single place or one of its address
+// books, or the account's heading. app.js reads it from the row.
+type contactSidebarMenuTarget struct {
+	Kind      string
+	Place     string
+	AccountID string
+	BookID    string
+	Provider  string
+	Name      string
+}
+
+// contactSidebarHasBooks says whether an account syncs address books Kuldeep
+// can list and choose from, as CardDAV and JMAP accounts do; Google and
+// Outlook have a single place for contacts.
+func contactSidebarHasBooks(account models.Account) bool {
+	provider := strings.TrimSpace(account.ContactSyncProvider)
+	return provider == "carddav" || provider == "jmap"
+}
+
+func contactSidebarAccountName(account models.Account) string {
+	if strings.TrimSpace(account.Name) != "" {
+		return strings.TrimSpace(account.Name)
+	}
+	return strings.TrimSpace(account.Email)
+}
+
+func contactSidebarAccountVisible(account models.Account) bool {
+	provider := strings.TrimSpace(account.ContactSyncProvider)
+	return !account.IsDeleting && account.ContactSyncEnabled && (len(account.ContactAddressBooks) > 0 || provider == "gmail" || provider == "outlook")
+}
+
+func contactSidebarAccountSectionID(account models.Account) string {
+	return "contacts:" + strings.TrimSpace(account.ID)
+}
+
+func contactSidebarAccountActive(account models.Account, filters models.ContactFilters) bool {
+	target := contactSidebarActiveTarget(filters)
+	if target == "stored_in:account:"+account.ID {
+		return true
+	}
+	for _, book := range account.ContactAddressBooks {
+		if target == "stored_in:book:"+book.ID {
+			return true
+		}
+	}
+	return false
+}
+
+func contactSidebarAccountItemName(ctx context.Context, account models.Account) string {
+	switch strings.TrimSpace(account.ContactSyncProvider) {
+	case "gmail":
+		return i18n.T(ctx, "contacts.google_contacts")
+	case "outlook":
+		return i18n.T(ctx, "contacts.outlook_contacts")
+	}
+	return i18n.T(ctx, "contacts.title")
+}
+
+func contactSidebarBookName(ctx context.Context, book models.ContactAddressBook) string {
+	if strings.TrimSpace(book.Name) != "" {
+		return strings.TrimSpace(book.Name)
+	}
+	return i18n.T(ctx, "contacts.address_book")
+}
+
+templ SettingsSidebar(activeTab string, width string) {
+	<aside data-settings-sidebar data-settings-search-root data-settings-search-source={ SettingsSearchPath } class="app-drawer flex flex-col surface-leather text-sidebar-foreground h-full overflow-hidden" style={ "width:" + width }>
+		<div class="px-4 pt-5 pb-4">
+			<div class="flex items-center gap-2.5 mb-5">
+				@KuldeepLogo("h-8 w-8 shrink-0", "Kuldeep")
+				<span class="text-lg font-bold tracking-tight text-sidebar-accent-foreground" style="font-family: var(--font-serif)">{ i18n.T(ctx, "settings.section.default.title") }</span>
+			</div>
+			<a href="/" class="flex items-center justify-center gap-2 w-full h-10 rounded-lg border border-sidebar-border bg-sidebar-accent/35 text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors font-semibold text-sm">
+				@icon.ArrowLeft(icon.Props{Class: "size-4"})
+				{ i18n.T(ctx, "settings.back_to_inbox") }
+			</a>
+		</div>
+		<hr class="divider-etched mx-4"/>
+		@settingsSearchField("settings-search", "")
+		<nav class="flex-1 overflow-y-auto px-3 pt-3 pb-3" data-settings-categories>
+			<div class="px-2.5 pb-2 text-[11px] text-sidebar-foreground uppercase tracking-wider font-semibold">{ i18n.T(ctx, "settings.categories") }</div>
+			@SettingsSidebarItem(activeTab, "accounts", i18n.T(ctx, "settings.section.accounts.title"))
+			@SettingsSidebarItem(activeTab, "sync", i18n.T(ctx, "settings.sidebar.sync"))
+			@SettingsSidebarItem(activeTab, "rules", i18n.T(ctx, "settings.section.rules.title"))
+			@SettingsSidebarItem(activeTab, "operations", i18n.T(ctx, "settings.section.operations.title"))
+			if auth.OwnerInstance(ctx) {
+				@SettingsSidebarItem(activeTab, "diagnostics", i18n.T(ctx, "settings.section.diagnostics.title"))
+			}
+			@SettingsSidebarItem(activeTab, "contacts", i18n.T(ctx, "settings.section.contacts.title"))
+			@SettingsSidebarItem(activeTab, "appearance", i18n.T(ctx, "settings.section.appearance.title"))
+			@SettingsSidebarItem(activeTab, "regional", i18n.T(ctx, "settings.section.regional.title"))
+			@SettingsSidebarItem(activeTab, "compose-display", i18n.T(ctx, "settings.section.compose-display.title"))
+			@SettingsSidebarItem(activeTab, "security", i18n.T(ctx, "settings.section.security.title"))
+			@SettingsSidebarItem(activeTab, "advanced", i18n.T(ctx, "settings.section.advanced.title"))
+			@SettingsSidebarItem(activeTab, "export-import", i18n.T(ctx, "settings.section.export-import.title"))
+			@SettingsSidebarItem(activeTab, "about", i18n.T(ctx, "settings.section.about.title"))
+		</nav>
+		@settingsSearchPanel("settings-search", "")
+		<div class="shrink-0 px-4 pb-3">
+			@WebmailSidebarLogout()
+		</div>
+	</aside>
+}
+
+templ SettingsSidebarItem(activeTab string, value string, label string) {
+	<a
+		href={ templ.URL(settingsSectionHref(value)) }
+		hx-get={ templ.URL(settingsSectionHref(value)) }
+		hx-target="#settings-content"
+		hx-select="#settings-content"
+		hx-swap="outerHTML"
+		hx-push-url={ templ.URL(settingsSectionHref(value)) }
+		data-settings-sidebar-link
+		data-settings-sidebar-value={ value }
+		aria-current?={ activeTab == value }
+		class={
+			"flex items-center gap-2.5 w-full px-2.5 py-1.5 rounded-md text-[13px] transition-all duration-150 mb-1",
+			templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", activeTab == value),
+			templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", activeTab != value),
+		}
+	>
+		<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@SettingsSidebarItemIcon(value)
+		</span>
+		<span class="flex-1 truncate">{ label }</span>
+		if value == "operations" {
+			<span hidden class="shrink-0 rounded-md border border-amber-500/25 bg-amber-500/15 px-1.5 text-[10px] font-semibold tabular-nums text-amber-800 dark:text-amber-200" aria-hidden="true" data-mail-operations-attention-count></span>
+			<span class="sr-only" data-mail-operations-attention-label></span>
+		}
+	</a>
+}
+
+// mailOperationsAttentionDot marks a way into Settings while background mail
+// work needs attention. It starts hidden; app.js asks the server and shows it.
+templ mailOperationsAttentionDot() {
+	<span hidden class="ml-auto size-2 shrink-0 rounded-full bg-amber-500" aria-hidden="true" data-mail-operations-attention-dot></span>
+	<span class="sr-only" data-mail-operations-attention-label></span>
+}
+
+templ SettingsSidebarItemIcon(value string) {
+	switch value {
+		case "accounts":
+			@icon.User(icon.Props{Class: "size-4"})
+		case "sync":
+			@icon.RefreshCw(icon.Props{Class: "size-4"})
+		case "rules":
+			@icon.ListFilter(icon.Props{Class: "size-4"})
+		case "operations":
+			@icon.ClipboardList(icon.Props{Class: "size-4"})
+		case "diagnostics":
+			@icon.Activity(icon.Props{Class: "size-4"})
+		case "contacts":
+			@icon.BookUser(icon.Props{Class: "size-4"})
+		case "appearance":
+			@icon.Palette(icon.Props{Class: "size-4"})
+		case "regional":
+			@icon.Globe(icon.Props{Class: "size-4"})
+		case "compose-display":
+			@icon.Pen(icon.Props{Class: "size-4"})
+		case "security":
+			@icon.ShieldCheck(icon.Props{Class: "size-4"})
+		case "advanced":
+			@icon.SlidersHorizontal(icon.Props{Class: "size-4"})
+		case "export-import":
+			@icon.ArchiveRestore(icon.Props{Class: "size-4"})
+		case "about":
+			@icon.Info(icon.Props{Class: "size-4"})
+		default:
+			@icon.Settings(icon.Props{Class: "size-4"})
+	}
+}
+
+// KuldeepLogo is the logo, drawn in --kuldeep-logo so a Custom theme can color it
+// (see .kuldeep-logo in input.css). An empty label leaves it to the text next
+// to it.
+templ KuldeepLogo(class string, label string) {
+	if label == "" {
+		<span class={ "kuldeep-logo", class } aria-hidden="true"></span>
+	} else {
+		<span class={ "kuldeep-logo", class } role="img" aria-label={ label }></span>
+	}
+}
+
+templ SidebarHeader(accounts []models.Account, activeApp string) {
+	<div class="px-4 pt-5 pb-4">
+		<div class="flex items-center justify-between mb-5">
+			<div class="flex items-center gap-2.5">
+				@KuldeepLogo("h-8 w-8 shrink-0", "Kuldeep")
+				<span class="text-lg font-bold tracking-tight text-sidebar-accent-foreground" style="font-family: var(--font-serif)">Kuldeep</span>
+			</div>
+			<div id="sidebar-sync-controls">
+				@SidebarSyncControls(accounts, activeApp)
+			</div>
+		</div>
+		<div class="sidebar-app-nav relative grid h-8 w-full grid-cols-3 gap-0.5 rounded-lg border border-sidebar-border bg-sidebar-accent/35 p-0.5" data-sidebar-app-nav>
+			<div data-sidebar-app-indicator class="absolute top-0.5 bottom-0.5 left-0.5 rounded-md border border-sidebar-border bg-sidebar-accent shadow-sm transition-transform duration-200 ease-out" style={ sidebarAppIndicatorStyle(activeApp) }></div>
+			<a
+				href="/"
+				hx-get="/"
+				hx-target="#mail-list"
+				hx-sync="#app-shell:replace"
+				hx-select="#mail-list"
+				hx-select-oob="#sidebar-app-body:outerHTML,#sidebar-sync-controls:outerHTML,#mail-view:outerHTML,#app-pane-dialogs:outerHTML"
+				hx-swap="outerHTML"
+				hx-push-url="/"
+				data-sidebar-app-button="mail"
+				aria-current?={ activeApp == "mail" }
+				aria-label={ i18n.T(ctx, "app.mail") }
+				class={
+					"sidebar-app-nav-item relative z-10 inline-flex h-7 min-w-0 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-200",
+					templ.KV("text-sidebar-accent-foreground", activeApp == "mail"),
+					templ.KV("text-sidebar-foreground hover:text-sidebar-accent-foreground", activeApp != "mail"),
+				}
+			>
+				@icon.Mail(icon.Props{Class: "size-3.5"})
+				<span class="sidebar-app-nav-label truncate">{ i18n.T(ctx, "app.mail") }</span>
+			</a>
+			<a
+				href="/contacts"
+				hx-get="/contacts"
+				hx-target="#mail-list"
+				hx-sync="#app-shell:replace"
+				hx-select="#mail-list"
+				hx-select-oob="#sidebar-app-body:outerHTML,#sidebar-sync-controls:outerHTML,#mail-view:outerHTML,#app-pane-dialogs:outerHTML"
+				hx-swap="outerHTML"
+				hx-push-url="/contacts"
+				data-sidebar-app-button="contacts"
+				aria-current?={ activeApp == "contacts" }
+				aria-label={ i18n.T(ctx, "contacts.title") }
+				class={
+					"sidebar-app-nav-item relative z-10 inline-flex h-7 min-w-0 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-200",
+					templ.KV("text-sidebar-accent-foreground", activeApp == "contacts"),
+					templ.KV("text-sidebar-foreground hover:text-sidebar-accent-foreground", activeApp != "contacts"),
+				}
+			>
+				@icon.BookUser(icon.Props{Class: "size-3.5"})
+				<span class="sidebar-app-nav-label truncate">{ i18n.T(ctx, "contacts.title") }</span>
+			</a>
+			<a
+				href="/calendar"
+				hx-get="/calendar"
+				hx-target="#mail-list"
+				hx-sync="#app-shell:replace"
+				hx-select="#mail-list"
+				hx-select-oob="#sidebar-app-body:outerHTML,#sidebar-sync-controls:outerHTML,#mail-view:outerHTML,#app-pane-dialogs:outerHTML"
+				hx-swap="outerHTML"
+				hx-push-url="/calendar"
+				data-sidebar-app-button="calendar"
+				aria-current?={ activeApp == "calendar" }
+				aria-label={ i18n.T(ctx, "app.calendar") }
+				class={
+					"sidebar-app-nav-item relative z-10 inline-flex h-7 min-w-0 items-center justify-center gap-1 rounded-md px-2 text-xs font-medium transition-colors duration-200",
+					templ.KV("text-sidebar-accent-foreground", activeApp == "calendar"),
+					templ.KV("text-sidebar-foreground hover:text-sidebar-accent-foreground", activeApp != "calendar"),
+				}
+			>
+				@icon.CalendarDays(icon.Props{Class: "size-3.5"})
+				<span class="sidebar-app-nav-label truncate">{ i18n.T(ctx, "app.calendar") }</span>
+			</a>
+		</div>
+	</div>
+}
+
+templ SidebarSyncControls(accounts []models.Account, activeApp string) {
+	<div class="flex items-center gap-1">
+		if activeApp == "calendar" {
+			<div class="flex items-center overflow-hidden rounded-md border border-sidebar-border/70 bg-sidebar-accent/20">
+				@tooltip.Tooltip() {
+					<span class="inline-flex shrink-0" { tooltip.Trigger(ctx)... }>
+						if len(calendarConfiguredAccounts(accounts)) > 0 {
+							<button
+								type="button"
+								hx-post="/api/calendar/sync"
+								hx-target="#main-content"
+								hx-swap="outerHTML"
+								hx-sync="#main-content:drop"
+								data-on-htmx-config-request='["configureCalendarSyncRequest","$event"]'
+								data-on-htmx-before-request='["handleCalendarSyncStart","$event"]'
+								data-on-htmx-after-request='["handleCalendarSyncResult","$event"]'
+								data-on-htmx-send-abort='["handleCalendarSyncAbort","$event"]'
+								data-calendar-sync-button
+								class="inline-flex h-8 w-8 items-center justify-center text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:cursor-wait"
+								aria-label={ i18n.T(ctx, "calendar.sync.refresh_all") }
+							>
+								@icon.RefreshCw(icon.Props{Class: "size-4"})
+							</button>
+						} else {
+							<button type="button" disabled data-calendar-sync-none class="inline-flex h-8 w-8 items-center justify-center text-sidebar-foreground opacity-45 disabled:cursor-not-allowed" aria-label={ i18n.T(ctx, "calendar.sync.none_selected") }>
+								@icon.RefreshCw(icon.Props{Class: "size-4"})
+							</button>
+						}
+					</span>
+					@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideBottom, ShowArrow: true, Class: "sidebar-account-error-tooltip w-fit whitespace-nowrap border-sidebar-border bg-sidebar px-3 py-2 text-left text-xs leading-relaxed text-sidebar-foreground shadow-raised [&_[data-tooltip-arrow]]:bg-sidebar!"}) {
+						if len(calendarConfiguredAccounts(accounts)) > 0 {
+							<span>{ i18n.T(ctx, "calendar.sync.refresh_all_tip") }</span>
+						} else {
+							<span>{ i18n.T(ctx, "calendar.sync.none_selected_tip") }</span>
+						}
+					}
+				}
+				<div class="hidden shrink-0 lg:block">
+					@popover.Popover() {
+						<button { popover.Trigger(ctx)... }
+							disabled?={ len(calendarConfiguredAccounts(accounts)) == 0 }
+							class="inline-flex h-8 w-7 items-center justify-center rounded-r-md border-l border-sidebar-border/70 text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:cursor-not-allowed disabled:opacity-50"
+							data-sync-account-menu
+							aria-label={ i18n.T(ctx, "sync.choose_account") }
+						>
+							@icon.ChevronDown(icon.Props{Class: "size-3.5"})
+						</button>
+						@popover.Content(popover.ContentProps{Side: popover.SideBottom, Align: popover.AlignEnd, SideOffset: 10, ShowArrow: true, Class: "sidebar-shortcuts-popover w-64 border-sidebar-border bg-sidebar p-2 text-sidebar-foreground shadow-raised [&_[data-popover-arrow]]:bg-sidebar!"}) {
+							<div class="px-2 py-1.5 text-[11px] font-semibold uppercase text-sidebar-foreground">{ i18n.T(ctx, "calendar.sync.by_account") }</div>
+							<div class="space-y-1">
+								for _, account := range calendarConfiguredAccounts(accounts) {
+									<button
+										type="button"
+										hx-post="/api/calendar/sync"
+										hx-vals={ sidebarCalendarAccountSyncValues(account.ID) }
+										hx-target="#main-content"
+										hx-swap="outerHTML"
+										hx-sync="#main-content:drop"
+										data-on-htmx-config-request='["configureCalendarSyncRequest","$event"]'
+										data-on-htmx-before-request='["handleCalendarSyncStart","$event"]'
+										data-on-htmx-after-request='["handleCalendarSyncResult","$event"]'
+										data-on-htmx-send-abort='["handleCalendarSyncAbort","$event"]'
+										data-calendar-sync-button
+										data-calendar-account-sync-button={ account.ID }
+										class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground disabled:cursor-wait"
+										aria-label={ i18n.T(ctx, "calendar.sync.refresh_account", "account", calendarAccountName(ctx, account)) }
+									>
+										@icon.RefreshCw(icon.Props{Class: "size-3.5 shrink-0"})
+										<span class="min-w-0 flex-1">
+											<span class="block truncate font-medium">{ calendarAccountName(ctx, account) }</span>
+											<span class="block truncate text-[11px] text-sidebar-foreground">{ accountAddressIn(ctx, account) }</span>
+										</span>
+									</button>
+								}
+							</div>
+						}
+					}
+				</div>
+			</div>
+		} else {
+			<div class="flex items-center overflow-hidden rounded-md border border-sidebar-border/70 bg-sidebar-accent/20">
+				if activeApp != "contacts" {
+					@SidebarMailSyncErrorSummaryTooltip(accounts)
+				}
+				@tooltip.Tooltip() {
+					<span class="inline-flex shrink-0" { tooltip.Trigger(ctx)... }>
+						if activeApp == "contacts" {
+							<button
+								type="button"
+								hx-post="/api/settings/contacts/accounts/sync"
+								hx-swap="none"
+								data-on-htmx-before-request='["handleContactSidebarSyncStart","$event"]'
+								data-on-htmx-after-request='["handleContactSidebarSyncResult","$event"]'
+								data-contact-sidebar-sync-button
+								class="inline-flex h-8 w-8 items-center justify-center text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[syncing=true]:text-sidebar-accent-foreground"
+								aria-label={ i18n.T(ctx, "contacts.sync.all") }
+							>
+								@icon.RefreshCw(icon.Props{Class: "size-4"})
+							</button>
+						} else {
+							<button
+								type="button"
+								hx-post="/api/mail/sync"
+								hx-swap="none"
+								data-on-htmx-before-request='["handleMailSidebarSyncStart","$event"]'
+								data-on-htmx-after-request='["handleMailSidebarSyncResult","$event"]'
+								data-mail-sidebar-sync-button
+								class="inline-flex h-8 w-8 items-center justify-center text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground data-[syncing=true]:text-sidebar-accent-foreground"
+								aria-label={ i18n.T(ctx, "mail.sync.force_all") }
+							>
+								@icon.RefreshCw(icon.Props{Class: "size-4"})
+							</button>
+						}
+					</span>
+					@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideBottom, ShowArrow: true, Class: "sidebar-account-error-tooltip w-fit whitespace-nowrap border-sidebar-border bg-sidebar px-3 py-2 text-left text-xs leading-relaxed text-sidebar-foreground shadow-raised [&_[data-tooltip-arrow]]:bg-sidebar!"}) {
+						if activeApp == "contacts" {
+							<span>{ i18n.T(ctx, "contacts.sync.tip") }</span>
+						} else {
+							<span data-mail-sidebar-sync-tooltip>{ i18n.T(ctx, "mail.sync.force_tip") }</span>
+						}
+					}
+				}
+				<div class="hidden shrink-0 lg:block">
+					@popover.Popover() {
+						<button { popover.Trigger(ctx)... }
+							class="inline-flex h-8 w-7 items-center justify-center rounded-r-md border-l border-sidebar-border/70 text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+							data-sync-account-menu
+							aria-label={ i18n.T(ctx, "sync.choose_account") }
+						>
+							@icon.ChevronDown(icon.Props{Class: "size-3.5"})
+						</button>
+						@popover.Content(popover.ContentProps{Side: popover.SideBottom, Align: popover.AlignEnd, SideOffset: 10, ShowArrow: true, Class: "sidebar-shortcuts-popover w-64 border-sidebar-border bg-sidebar p-2 text-sidebar-foreground shadow-raised [&_[data-popover-arrow]]:bg-sidebar!"}) {
+							if activeApp == "contacts" {
+								<div class="px-2 py-1.5 text-[11px] font-semibold uppercase text-sidebar-foreground">{ i18n.T(ctx, "contacts.sync.by_account") }</div>
+								<div class="space-y-1">
+									for _, account := range accounts {
+										if contactSidebarAccountVisible(account) {
+											<button
+												type="button"
+												hx-post="/api/settings/contacts/accounts/sync"
+												hx-vals={ sidebarContactSyncValues(account.ID) }
+												hx-swap="none"
+												data-on-htmx-before-request='["handleContactSidebarSyncStart","$event"]'
+												data-on-htmx-after-request='["handleContactSidebarSyncResult","$event"]'
+												data-contact-account-sync-button={ account.ID }
+												class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+												aria-label={ i18n.T(ctx, "contacts.sync.account", "account", contactSidebarAccountName(account)) }
+											>
+												@icon.RefreshCw(icon.Props{Class: "size-3.5 shrink-0"})
+												<span class="min-w-0 flex-1">
+													<span class="block truncate font-medium">{ contactSidebarAccountName(account) }</span>
+													<span class="block truncate text-[11px] text-sidebar-foreground">{ accountAddressIn(ctx, account) }</span>
+												</span>
+											</button>
+										}
+									}
+								</div>
+							} else {
+								<div class="px-2 py-1.5 text-[11px] font-semibold uppercase text-sidebar-foreground">{ i18n.T(ctx, "mail.sync.by_account") }</div>
+								<div class="space-y-1">
+									for _, account := range accounts {
+										if accountIsLocalFolders(account) {
+											// Nothing to sync: no mail server.
+										} else if account.EmailSyncEnabled && !account.IsDeleting {
+											<button
+												type="button"
+												hx-post={ "/api/mail/sync/accounts/" + account.ID }
+												hx-swap="none"
+												data-on-htmx-before-request='["handleMailSidebarSyncStart","$event"]'
+												data-on-htmx-after-request='["handleMailSidebarSyncResult","$event"]'
+												data-mail-account-sync-button={ account.ID }
+												class="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-xs text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+												aria-label={ i18n.T(ctx, "mail.sync.force_account", "account", account.Name) }
+											>
+												@icon.RefreshCw(icon.Props{Class: "size-3.5 shrink-0"})
+												<span class="min-w-0 flex-1">
+													<span class="block truncate font-medium">{ account.Name }</span>
+													<span class="block truncate text-[11px] text-sidebar-foreground">{ account.Email }</span>
+												</span>
+											</button>
+										}
+									}
+								</div>
+							}
+						}
+					}
+				</div>
+			</div>
+		}
+	</div>
+}
+
+func sidebarContactSyncValues(accountID string) string {
+	return fmt.Sprintf(`{"account_id":%q}`, strings.TrimSpace(accountID))
+}
+
+func sidebarCalendarSyncValues(month string) string {
+	return fmt.Sprintf(`{"month":%q}`, month)
+}
+
+func sidebarCalendarAccountSyncValues(accountID string) string {
+	return fmt.Sprintf(`{"account_id":%q}`, accountID)
+}
+
+func sidebarAppIndicatorStyle(activeApp string) string {
+	transform := "translateX(0)"
+	if activeApp == "contacts" {
+		transform = "translateX(calc(100% + 2px))"
+	} else if activeApp == "calendar" {
+		transform = "translateX(calc(200% + 4px))"
+	}
+	return "width:calc((100% - 8px)/3);transform:" + transform
+}
+
+func mailSyncErrorCount(accounts []models.Account) int {
+	count := 0
+	for _, account := range accounts {
+		if account.EmailSyncEnabled && !account.IsDeleting && strings.TrimSpace(account.EmailSyncError) != "" {
+			count++
+		}
+	}
+	return count
+}
+
+templ SidebarMailSyncErrorSummaryTooltip(accounts []models.Account) {
+	@tooltip.Tooltip() {
+		<span class="inline-flex shrink-0" { tooltip.Trigger(ctx)... }>
+			<button
+				type="button"
+				data-mail-sync-error-indicator
+				hidden?={ mailSyncErrorCount(accounts) == 0 }
+				class={ "inline-flex h-8 w-8 items-center justify-center border-r border-sidebar-border/70 text-destructive transition-colors hover:bg-sidebar-accent", }
+				aria-label={ i18n.N(ctx, "mail.sync.issues", mailSyncErrorCount(accounts)) }
+			>
+				@icon.CircleAlert(icon.Props{Class: "size-4"})
+			</button>
+		</span>
+		@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideBottom, ShowArrow: true, Class: "sidebar-account-error-tooltip w-80 border-sidebar-border bg-sidebar px-3 py-2 text-left text-xs leading-relaxed text-sidebar-foreground shadow-raised [&_[data-tooltip-arrow]]:bg-sidebar!"}) {
+			<div class="space-y-2" data-mail-sync-error-summary>
+				for _, account := range accounts {
+					if account.EmailSyncEnabled && !account.IsDeleting && strings.TrimSpace(account.EmailSyncError) != "" {
+						<div class="rounded-md border border-sidebar-border/70 bg-sidebar-accent/20 px-2 py-1.5">
+							<div class="truncate font-semibold">{ account.Name }</div>
+							<div class="truncate text-[11px] opacity-70">{ account.Email }</div>
+							if strings.TrimSpace(account.EmailSyncErrorAt) != "" {
+								<div class="mt-1 opacity-85">{ i18n.T(ctx, "mail.sync.last_failure", "time", formatAccountSyncErrorAt(ctx, account.EmailSyncErrorAt, nil)) }</div>
+							}
+							<div class="mt-1 break-words opacity-90">{ i18n.ServerText(ctx, strings.TrimSpace(account.EmailSyncError)) }</div>
+						</div>
+					}
+				}
+			</div>
+		}
+	}
+}
+
+templ SidebarFolderTree(accounts []models.Account, activeFolder string, uiSettings map[string]string, scheduledCount int, filters models.EmailFilters) {
+	<nav class="flex-1 overflow-y-auto px-3 pt-2 pb-3">
+		if scheduledCount > 0 {
+			@SidebarScheduledFolder(activeFolder, scheduledCount, uiSettings)
+		}
+		if uiSettingGet(uiSettings, "unified_folders_enabled", "true") != "false" {
+			@SidebarUnifiedSection(accounts, activeFolder, uiSettings, filters)
+		}
+		for _, account := range accounts {
+			if account.EmailSyncEnabled && !account.IsDeleting && !account.Hidden {
+				@SidebarAccountSection(account, activeFolder, uiSettings, filters)
+			}
+		}
+	</nav>
+}
+
+templ SidebarScheduledFolder(activeFolder string, scheduledCount int, uiSettings map[string]string) {
+	{{ folder := virtualFolderAppearance("scheduled", uiSettings) }}
+	{{ folder.Unread = scheduledCount }}
+	<div class="mb-2">
+		@SidebarFolderLink(folder, activeFolder, "")
+	</div>
+}
+
+templ SidebarUnifiedSection(accounts []models.Account, activeFolder string, uiSettings map[string]string, filters models.EmailFilters) {
+	{{ folders := unifiedFolders(accounts, uiSettings) }}
+	{{ labels := sidebarLabels(unifiedSidebarLabels(accounts, uiSettings)) }}
+	{{ flagColors := sidebarFlagColors(ctx) }}
+	if len(folders) > 0 || len(labels) > 0 {
+		{{ active := unifiedHasActiveFolder(activeFolder, uiSettings, filters) }}
+		{{ collapsed := sidebarAccountCollapsed(uiSettings, "__unified__", active) }}
+		<div class="mb-1.5" data-sidebar-account="__unified__" data-sidebar-account-active?={ active } data-sidebar-account-collapsed={ fmt.Sprintf("%t", collapsed) }>
+			<button
+				type="button"
+				class="sidebar-account-toggle flex w-full items-center gap-2.5 px-2 py-2 text-sm font-semibold text-sidebar-accent-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+				data-sidebar-account-toggle="__unified__"
+				aria-expanded={ fmt.Sprintf("%t", !collapsed) }
+			>
+				<span class="flex size-4 shrink-0 items-center justify-center text-sidebar-primary">
+					@icon.Folders(icon.Props{Class: "size-4"})
+				</span>
+				<span class="flex-1 truncate text-left">{ i18n.T(ctx, "mail.unified_folders") }</span>
+				@icon.ChevronDown(icon.Props{Class: "sidebar-account-chevron size-3.5 shrink-0 text-sidebar-foreground transition-transform duration-200"})
+			</button>
+			<div class="sidebar-account-folders" data-sidebar-account-folders="__unified__">
+				<div class="sidebar-account-folders-inner space-y-px mt-0.5">
+					for _, folder := range folders {
+						if folder.ID == "starred" && len(flagColors) > 0 {
+							@SidebarStarredColors(folder, activeFolder, filters, flagColors, uiSettings)
+						} else {
+							@SidebarFolderItem(folder, activeFolder, "", uiSettings)
+						}
+					}
+					@SidebarTagGroup(labels, activeFolder, filters, "", uiSettings)
+				</div>
+			</div>
+		</div>
+	}
+}
+
+templ SidebarAccountSection(account models.Account, activeFolder string, uiSettings map[string]string, filters models.EmailFilters) {
+	{{ active := accountHasActiveFolder(account, activeFolder, filters) }}
+	{{ collapsed := sidebarAccountCollapsed(uiSettings, account.ID, active) }}
+	<div id={ "sidebar-account-" + account.ID } class="mb-1.5" data-sidebar-account={ account.ID } data-sidebar-account-active?={ active } data-sidebar-account-collapsed={ fmt.Sprintf("%t", collapsed) } data-sidebar-account-provider={ account.Provider } data-sidebar-account-no-archive?={ slices.Contains(account.MissingFolderRoles, "archive") }>
+		<button
+			type="button"
+			class="sidebar-account-toggle flex w-full items-center gap-2.5 px-2 py-2 text-sm font-semibold text-sidebar-accent-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+			data-sidebar-account-toggle={ account.ID }
+			aria-expanded={ fmt.Sprintf("%t", !collapsed) }
+		>
+			<div class="account-color-marker size-2.5 shrink-0" style={ accountColorStyle(account.Color) } data-account-marker={ account.ID }></div>
+			<span class="flex-1 truncate text-left">{ account.Name }</span>
+			if strings.TrimSpace(account.EmailSyncError) != "" {
+				@SidebarAccountSyncErrorTooltip(account, uiSettings)
+			}
+			@sidebarAccountPaused(account)
+			@icon.ChevronDown(icon.Props{Class: "sidebar-account-chevron size-3.5 shrink-0 text-sidebar-foreground transition-transform duration-200"})
+		</button>
+		<div class="sidebar-account-folders" data-sidebar-account-folders={ account.ID }>
+			<div class="sidebar-account-folders-inner space-y-px mt-0.5">
+				@SidebarAccountFolders(account, activeFolder, uiSettings)
+				@SidebarTagGroup(sidebarLabels(account.Labels), activeFolder, filters, account.ID, uiSettings)
+			</div>
+		</div>
+	</div>
+}
+
+templ SidebarTagGroup(labels []models.Label, activeFolder string, filters models.EmailFilters, accountID string, uiSettings map[string]string) {
+	if len(labels) > 0 {
+		{{ folderID := sidebarTagBaseFolder(activeFolder) }}
+		{{ active := sidebarTagGroupActive(filters, accountID) }}
+		{{ collapsed := sidebarTagGroupCollapsed(uiSettings, accountID, active) }}
+		<div
+			class="space-y-px"
+			data-sidebar-tag-group={ sidebarTagGroupID(accountID) }
+			data-sidebar-tag-active?={ active }
+			data-sidebar-tag-collapsed={ fmt.Sprintf("%t", collapsed) }
+		>
+			<button
+				type="button"
+				class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] text-sidebar-foreground transition-all duration-150 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+				data-sidebar-tag-toggle={ sidebarTagGroupID(accountID) }
+				aria-expanded={ fmt.Sprintf("%t", !collapsed) }
+			>
+				<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+					@icon.Tags(icon.Props{Class: "size-4"})
+				</span>
+				<span class="flex-1 truncate text-left">{ i18n.T(ctx, "mail.tags") }</span>
+				@icon.ChevronDown(icon.Props{Class: "sidebar-tag-chevron size-3.5 shrink-0 text-sidebar-foreground transition-transform duration-200"})
+			</button>
+			<div class="sidebar-tag-children" data-sidebar-tag-children={ sidebarTagGroupID(accountID) }>
+				<div class="sidebar-tag-children-inner pl-5 space-y-px">
+					for _, label := range labels {
+						@SidebarTagFilterLink(label, folderID, activeFolder, filters, accountID)
+					}
+				</div>
+			</div>
+		</div>
+	}
+}
+
+// SidebarStarredColors is Unified's Starred with the flag colors in use
+// under it. It opens and folds like a folder with subfolders, and stays open
+// while one of its colors is shown.
+templ SidebarStarredColors(folder models.Folder, activeFolder string, filters models.EmailFilters, colors []keywords.FlagColor, uiSettings map[string]string) {
+	{{ groupID := sidebarFolderGroupID("", folder.ID) }}
+	{{ colorActive := activeFolder == "search" && sidebarFlagColorMatch(filters, "") }}
+	{{ collapsed := sidebarGroupCollapsed(uiSettings, groupID, colorActive) }}
+	@sidebarFolderGroup(groupID, colorActive, collapsed, templ.Attributes{"data-sidebar-starred-colors": ""}, sidebarFolderGroupLink(folder, activeFolder, "", groupID, collapsed), "pl-5") {
+		for _, color := range colors {
+			{{ selected := colorActive && color == filters.FlagColor }}
+			<a
+				href={ sidebarFlagColorURL("starred", color, "") }
+				data-sidebar-tag-filter
+				if selected {
+					aria-current="page"
+				}
+				class={
+					"flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors",
+					templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", selected),
+					templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", !selected),
+				}
+			>
+				@MailFlagColorMark(color, true)
+			</a>
+		}
+	}
+}
+
+templ SidebarTagFilterLink(label models.Label, folderID string, activeFolder string, filters models.EmailFilters, accountID string) {
+	{{ active := sidebarTagActive(activeFolder, filters, label, accountID) }}
+	<a
+		href={ sidebarTagFilterURL(folderID, label, accountID) }
+		data-sidebar-tag-filter
+		data-sidebar-tag-label={ strings.TrimSpace(label.Name) }
+		data-sidebar-tag-id={ label.ID }
+		data-sidebar-tag-account={ strings.TrimSpace(accountID) }
+		data-tag-appearance-unified?={ label.IsUnified }
+		class={
+			// Colors only: a weight that eases re-lays its text out every
+			// frame, which stalls whatever else is moving then.
+			"flex items-center gap-2.5 w-full rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150",
+			templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", active),
+			templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", !active),
+		}
+	>
+		<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@TagAppearanceIcon(label)
+		</span>
+		<span class="flex-1 truncate">{ strings.TrimSpace(label.Name) }</span>
+	</a>
+}
+
+templ SidebarFolderItem(folder models.Folder, activeFolder string, accountID string, uiSettings map[string]string) {
+	if len(folder.Children) > 0 {
+		{{ groupID := sidebarFolderGroupID(accountID, folder.ID) }}
+		{{ collapsed := sidebarFolderCollapsed(uiSettings, accountID, folder, activeFolder) }}
+		@sidebarFolderGroup(groupID, folderHasActiveID(folder, activeFolder), collapsed, nil, sidebarFolderGroupLink(folder, activeFolder, accountID, groupID, collapsed), "pl-5") {
+			for _, child := range folder.Children {
+				@SidebarFolderItem(child, activeFolder, accountID, uiSettings)
+			}
+		}
+	} else {
+		@SidebarFolderLink(folder, activeFolder, accountID)
+	}
+}
+
+// sidebarFolderGroup is a sidebar entry that folds: its row, then what it
+// holds under it, indented by indent. A folder with subfolders is one, and so
+// are the shared mailboxes and each of them (sidebar_shared.templ).
+templ sidebarFolderGroup(groupID string, active, collapsed bool, attrs templ.Attributes, row templ.Component, indent string) {
+	<div
+		class="space-y-px"
+		data-sidebar-folder={ groupID }
+		data-sidebar-folder-active?={ active }
+		data-sidebar-folder-collapsed={ fmt.Sprintf("%t", collapsed) }
+		{ attrs... }
+	>
+		@row
+		<div class="sidebar-folder-children" data-sidebar-folder-children={ groupID }>
+			<div class={ "sidebar-folder-children-inner " + indent + " space-y-px" }>
+				{ children... }
+			</div>
+		</div>
+	</div>
+}
+
+// sidebarFolderRowClass is the look of a row that folds, as selected or not.
+func sidebarFolderRowClass(selected bool) string {
+	if selected {
+		return "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150 bg-sidebar-accent text-sidebar-primary font-medium"
+	}
+	return "flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[13px] transition-colors duration-150 text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+}
+
+templ sidebarFolderChevron() {
+	@icon.ChevronDown(icon.Props{Class: "sidebar-folder-chevron size-3.5 shrink-0 text-sidebar-foreground transition-transform duration-200"})
+}
+
+// sidebarFolderGroupLink is the row of a folder with subfolders: it opens the
+// folder, and its chevron folds the subfolders.
+templ sidebarFolderGroupLink(folder models.Folder, activeFolder string, accountID string, groupID string, collapsed bool) {
+	<a
+		href={ sidebarFolderHref(folder.ID, accountID) }
+		hx-get={ templ.URL(fmt.Sprintf("/folder/%s", folder.ID)) }
+		hx-target="#mail-list"
+		hx-swap="outerHTML settle:0s"
+		data-folder-role={ folder.Role }
+		data-folder-appearance-virtual?={ folder.IsVirtual }
+		data-mail-drop-folder={ folder.ID }
+		data-mail-drop-account={ accountID }
+		if folder.SharedRole != "" {
+			data-folder-shared-role={ folder.SharedRole }
+		}
+		class={ sidebarFolderRowClass(activeFolder == folder.ID) }
+		data-sidebar-folder-row
+		data-sidebar-folder-toggle={ groupID }
+		aria-label={ i18n.T(ctx, "mail.folder.toggle", "folder", i18n.FolderName(ctx, folder.Role, folder.Name)) }
+		aria-expanded={ fmt.Sprintf("%t", !collapsed) }
+	>
+		<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@FolderAppearanceIcon(folder)
+		</span>
+		<span class="flex-1 truncate text-left">{ i18n.FolderName(ctx, folder.Role, folder.Name) }</span>
+		if folder.Unread > 0 {
+			<span
+				data-folder-unread={ folder.ID }
+				class={
+					"min-w-5 h-5 px-1.5 flex items-center justify-center rounded-md text-[11px] font-semibold tabular-nums",
+					templ.KV("bg-sidebar-primary/20 text-sidebar-primary", activeFolder == folder.ID),
+					templ.KV("bg-sidebar-accent text-sidebar-foreground", activeFolder != folder.ID),
+				}
+			>
+				{ fmt.Sprintf("%d", folder.Unread) }
+			</span>
+		}
+		// While the folder is collapsed, app.js shows here its unread
+		// mail with its subfolders', in place of its own count.
+		<span
+			hidden
+			data-folder-unread-rollup={ folder.ID }
+			class="min-w-5 h-5 px-1.5 items-center justify-center rounded-md border border-sidebar-foreground/40 text-[11px] font-semibold tabular-nums text-sidebar-foreground"
+		></span>
+		@sidebarFolderChevron()
+	</a>
+}
+
+templ SidebarFolderLink(folder models.Folder, activeFolder string, accountID string) {
+	<a
+		href={ sidebarFolderHref(folder.ID, accountID) }
+		hx-get={ templ.URL(fmt.Sprintf("/folder/%s", folder.ID)) }
+		hx-target="#mail-list"
+		hx-swap="outerHTML settle:0s"
+		data-folder-role={ folder.Role }
+		data-folder-appearance-virtual?={ folder.IsVirtual }
+		data-mail-drop-folder={ folder.ID }
+		data-mail-drop-account={ accountID }
+		if folder.SharedRole != "" {
+			data-folder-shared-role={ folder.SharedRole }
+		}
+		class={
+			// Colors only, as a tag's link.
+			"flex min-w-0 flex-1 items-center gap-2.5 w-full px-2.5 py-1.5 rounded-md text-[13px] transition-colors duration-150",
+			templ.KV("bg-sidebar-accent text-sidebar-primary font-medium", activeFolder == folder.ID),
+			templ.KV("text-sidebar-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground", activeFolder != folder.ID),
+		}
+	>
+		<span class="flex size-5 shrink-0 items-center justify-center rounded text-sidebar-foreground">
+			@FolderAppearanceIcon(folder)
+		</span>
+		<span class="flex-1 truncate">{ i18n.FolderName(ctx, folder.Role, folder.Name) }</span>
+		if folder.Unread > 0 {
+			<span
+				data-folder-unread={ folder.ID }
+				class={
+					"min-w-5 h-5 px-1.5 flex items-center justify-center rounded-md text-[11px] font-semibold tabular-nums",
+					templ.KV("bg-sidebar-primary/20 text-sidebar-primary", activeFolder == folder.ID),
+					templ.KV("bg-sidebar-accent text-sidebar-foreground", activeFolder != folder.ID),
+				}
+			>
+				{ fmt.Sprintf("%d", folder.Unread) }
+			</span>
+		}
+	</a>
+}
+
+// sidebarAccountPaused marks an account whose sync the person paused, in the
+// sidebars of Mail, Contacts and Calendar.
+templ sidebarAccountPaused(account models.Account) {
+	if account.SyncPaused {
+		@tooltip.Tooltip() {
+			<span class="inline-flex shrink-0" { tooltip.Trigger(ctx)... }>
+				<span
+					data-account-sync-paused={ account.ID }
+					class="inline-flex size-5 shrink-0 items-center justify-center text-sidebar-foreground"
+					role="img"
+					aria-label={ i18n.T(ctx, "sync.paused") }
+				>
+					@icon.Pause(icon.Props{Class: "size-3.5"})
+				</span>
+			</span>
+			@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideRight, ShowArrow: true, Class: "sidebar-account-error-tooltip w-fit whitespace-nowrap border-sidebar-border bg-sidebar px-3 py-2 text-left text-xs leading-relaxed text-sidebar-foreground shadow-raised [&_[data-tooltip-arrow]]:bg-sidebar!"}) {
+				<span>{ i18n.T(ctx, "sync.paused") }</span>
+			}
+		}
+	}
+}
+
+templ SidebarAccountSyncErrorTooltip(account models.Account, uiSettings map[string]string) {
+	@tooltip.Tooltip() {
+		<span class="inline-flex shrink-0" { tooltip.Trigger(ctx)... }>
+			<span
+				data-account-sync-error={ account.ID }
+				data-account-sync-error-name={ account.Name }
+				data-account-sync-error-email={ account.Email }
+				data-account-sync-error-message={ i18n.ServerText(ctx, strings.TrimSpace(account.EmailSyncError)) }
+				data-account-sync-error-failed-at={ strings.TrimSpace(account.EmailSyncErrorAt) }
+				class="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-destructive"
+				aria-label={ i18n.T(ctx, "mail.sync.failed") }
+			>
+				@icon.CircleAlert(icon.Props{Class: "size-4"})
+			</span>
+		</span>
+		@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideRight, ShowArrow: true, Class: "sidebar-account-error-tooltip w-72 border-sidebar-border bg-sidebar px-3 py-2 text-left text-xs leading-relaxed text-sidebar-foreground shadow-raised [&_[data-tooltip-arrow]]:bg-sidebar!"}) {
+			<div class="space-y-1">
+				<div class="font-semibold">{ i18n.T(ctx, "mail.sync.failed") }</div>
+				if strings.TrimSpace(account.EmailSyncErrorAt) != "" {
+					<div class="opacity-85">
+						{ i18n.T(ctx, "mail.sync.last_failure_label") }
+						<span data-account-sync-error-at={ strings.TrimSpace(account.EmailSyncErrorAt) }>
+							{ formatAccountSyncErrorAt(ctx, account.EmailSyncErrorAt, uiSettings) }
+						</span>
+					</div>
+				}
+				<div class="break-words opacity-90">{ i18n.T(ctx, "mail.sync.details", "details", i18n.ServerText(ctx, strings.TrimSpace(account.EmailSyncError))) }</div>
+			</div>
+		}
+	}
+}
+
+templ SidebarFolderIcon(iconName string) {
+	switch iconName {
+		case "inbox":
+			@icon.Inbox(icon.Props{Class: "size-4"})
+		case "star":
+			@icon.Star(icon.Props{Class: "size-4"})
+		case "starred":
+			@icon.Star(icon.Props{Class: "size-4"})
+		case "send":
+			@icon.Send(icon.Props{Class: "size-4"})
+		case "file":
+			@icon.File(icon.Props{Class: "size-4"})
+		case "calendar-clock":
+			@icon.CalendarClock(icon.Props{Class: "size-4"})
+		case "archive":
+			@icon.Archive(icon.Props{Class: "size-4"})
+		case "alert-circle":
+			@icon.CircleAlert(icon.Props{Class: "size-4"})
+		case "trash":
+			@icon.Trash2(icon.Props{Class: "size-4"})
+		case "tag":
+			@icon.Tag(icon.Props{Class: "size-4"})
+		default:
+			@icon.Folder(icon.Props{Class: "size-4"})
+	}
+}
+
+templ SidebarFooter() {
+	<div class="px-4 py-3 border-t border-sidebar-border">
+		<div class="flex items-center gap-1.5">
+			<a
+				href="/settings/accounts"
+				class="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 rounded-md text-sidebar-foreground hover:text-sidebar-accent-foreground hover:bg-sidebar-accent/60 transition-colors text-[13px]"
+			>
+				<span class="flex size-4 shrink-0 items-center justify-center">
+					@icon.Settings(icon.Props{Class: "size-4"})
+				</span>
+				<span class="truncate">{ i18n.T(ctx, "settings.section.default.title") }</span>
+				// Background mail work that needs attention; app.js shows it.
+				@mailOperationsAttentionDot()
+			</a>
+			<div class="hidden shrink-0 lg:block">
+				@popover.Popover(popover.Props{ID: "sidebar-shortcuts"}) {
+					<button { popover.Trigger(ctx)... }
+						class="inline-flex size-7 items-center justify-center rounded-md text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground"
+						aria-label={ i18n.T(ctx, "shortcuts.show") }
+					>
+						@icon.CircleQuestionMark(icon.Props{Class: "size-4"})
+					</button>
+					@popover.Content(popover.ContentProps{Side: popover.SideTop, Align: popover.AlignStart, SideOffset: 10, ShowArrow: true, Class: "sidebar-shortcuts-popover w-72 border-sidebar-border bg-sidebar p-3 text-sidebar-foreground shadow-raised [&_[data-popover-arrow]]:bg-sidebar!"}) {
+						<div class="mb-2">
+							<h3 class="text-sm font-bold tracking-tight text-sidebar-accent-foreground" style="font-family: var(--font-serif)">{ i18n.T(ctx, "shortcuts.title") }</h3>
+							<p class="mt-0.5 text-[11px] leading-relaxed text-sidebar-foreground">{ i18n.T(ctx, "shortcuts.description") }</p>
+						</div>
+						<div class="space-y-1 text-[12px] leading-relaxed">
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.next"), "j / "+i18n.T(ctx, "shortcuts.key.down"))
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.previous"), "k / "+i18n.T(ctx, "shortcuts.key.up"))
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.expand_thread"), "l / "+i18n.T(ctx, "shortcuts.key.right"))
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.collapse_thread"), "h / "+i18n.T(ctx, "shortcuts.key.left"))
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.open"), "Enter / o")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.search"), "/")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.compose"), "c")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.reply"), "r")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.reply_all"), "a")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.forward"), "f")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.archive"), "e")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.delete"), i18n.T(ctx, "shortcuts.key.delete")+" / #")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.star"), "s")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.toggle_read"), "u")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.select_all"), "Ctrl+A")
+							@SidebarShortcutHint(i18n.T(ctx, "shortcuts.clear_selection"), "Esc")
+						</div>
+					}
+				}
+			</div>
+		</div>
+		@WebmailSidebarLogout()
+	</div>
+}
+
+templ SidebarShortcutHint(label string, keys string) {
+	<div class="flex items-center justify-between gap-3 rounded-md px-1.5 py-1 transition-colors hover:bg-sidebar-accent/25">
+		<span class="min-w-0 text-sidebar-foreground">{ label }</span>
+		<kbd class="shrink-0 rounded-md border border-sidebar-border bg-sidebar px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-sidebar-accent-foreground shadow-[0_1px_0_rgba(0,0,0,0.18)]">{ keys }</kbd>
+	</div>
+}
+
+templ WebmailSidebarLogout() {
+	if user := auth.GetCurrentUser(ctx); user != nil && user.UserType == auth.UserTypeWebmail && auth.GetCurrentSession(ctx) != nil {
+		if branding := BrandingFrom(ctx); branding.SupportHref != "" {
+			@supportLink(branding, "mt-2 flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground") {
+				@icon.LifeBuoy(icon.Props{Class: "size-4 shrink-0"})
+				{ i18n.T(ctx, "branding.get_help") }
+			}
+		}
+		<form method="post" action="/auth/logout" class="mt-2">
+			<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/auth/logout") }/>
+			<button type="submit" class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground">
+				@icon.LogOut(icon.Props{Class: "size-4 shrink-0"})
+				{ i18n.T(ctx, "auth.log_out") }
+			</button>
+		</form>
+	}
+}
+
+// MobileTopBar replaces the sidebar on small screens, where the sidebar becomes a drawer.
+// MobileTopBar is the small-screen top bar. Creating things (messages, contacts,
+// events) belongs to each section's floating button.
+templ MobileTopBar() {
+	<header class="mobile-topbar surface-leather text-sidebar-foreground" data-mobile-topbar>
+		<button type="button" class="mobile-topbar-button" data-mobile-nav-toggle aria-label={ i18n.T(ctx, "nav.open") } aria-expanded="false">
+			@icon.Menu(icon.Props{Class: "size-5"})
+		</button>
+		<a href="/" class="mobile-topbar-brand flex min-w-0 items-center gap-2">
+			@KuldeepLogo("h-7 w-7 shrink-0", "")
+			<span class="truncate text-base font-bold tracking-tight text-sidebar-accent-foreground" style="font-family: var(--font-serif)">Kuldeep</span>
+		</a>
+		<div class="mobile-topbar-title hidden min-w-0 items-baseline gap-2" data-mobile-topbar-title>
+			<span class="truncate text-lg font-bold tracking-tight text-sidebar-accent-foreground" style="font-family: var(--font-serif)" data-mobile-topbar-title-text></span>
+			<span class="shrink-0 text-xs font-medium tabular-nums text-sidebar-foreground" data-mobile-topbar-title-count></span>
+			<button type="button" class="mobile-topbar-sync hidden shrink-0 text-xs font-medium" data-mobile-topbar-sync></button>
+		</div>
+		<div class="flex-1"></div>
+		<div class="mobile-topbar-mail-actions hidden items-center" data-mobile-topbar-mail-actions>
+			<button type="button" class="mobile-topbar-button" data-mobile-mail-action="search" aria-label={ i18n.T(ctx, "mail.search.label") }>
+				@icon.Search(icon.Props{Class: "size-5"})
+			</button>
+			<button type="button" class="mobile-topbar-button" data-mobile-mail-action="sort" aria-label={ i18n.T(ctx, "mail.sort.label") }>
+				@icon.ArrowUpDown(icon.Props{Class: "size-5"})
+			</button>
+			<button type="button" class="mobile-topbar-button relative" data-mobile-mail-action="filter" aria-label={ i18n.T(ctx, "mail.filters.title") }>
+				@icon.SlidersHorizontal(icon.Props{Class: "size-5"})
+				<span data-mail-filter-count-mirror class="absolute right-0.5 top-0.5 hidden min-w-4 rounded-md bg-primary px-1 text-center text-[10px] leading-4 text-primary-foreground"></span>
+			</button>
+			// Shown by CSS only in Mail, with the calendar sidebar turned on
+			// for small screens too.
+			<button type="button" class="mobile-topbar-button mobile-topbar-calendar" data-mobile-mail-calendar aria-label={ i18n.T(ctx, "calendar.mail_sidebar.toggle") } aria-expanded="false" aria-controls="mail-calendar-sidebar-content">
+				@icon.CalendarDays(icon.Props{Class: "size-5"})
+			</button>
+			<div class="mobile-topbar-contacts-more">
+				<div class="contents">
+					@dropdownmenu.DropdownMenu() {
+						<button { dropdownmenu.Trigger(ctx)... } class="mobile-topbar-button" aria-label={ i18n.T(ctx, "contacts.actions") }>
+							@icon.EllipsisVertical(icon.Props{Class: "size-5"})
+						</button>
+						@dropdownmenu.Content(dropdownmenu.ContentProps{Side: dropdownmenu.SideBottom, Align: dropdownmenu.AlignEnd, Class: "mobile-sheet w-44 normal-case tracking-normal"}) {
+							<button { dialog.TriggerFor("contacts-import-dialog")... } class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm hover:bg-accent hover:text-accent-foreground">
+								@icon.Upload(icon.Props{Class: "size-4 text-muted-foreground"})
+								{ i18n.T(ctx, "contacts.import_vcard") }
+							</button>
+							<a href="/api/contacts/export" class="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground">
+								@icon.Download(icon.Props{Class: "size-4 text-muted-foreground"})
+								{ i18n.T(ctx, "contacts.export_all") }
+							</a>
+						}
+					}
+				</div>
+			</div>
+		</div>
+	</header>
+	<div class="mobile-nav-backdrop" data-mobile-nav-close aria-hidden="true"></div>
+	<script src={ assetver.URL("/assets/js/mobile-nav.js") }></script>
+}
+
+// contactSidebarRow is a contacts sidebar row with its menu: opened with a
+// right-click, or from the ⋯ that shows while the row is hovered or focused.
+templ contactSidebarRow(target contactSidebarMenuTarget, buttonPlace string) {
+	<div
+		class={ "group/row relative", templ.KV("mb-1", target.Kind != "heading") }
+		data-contact-sidebar-row
+		data-contact-sidebar-kind={ target.Kind }
+		data-contact-sidebar-place={ target.Place }
+		data-contact-sidebar-account={ target.AccountID }
+		data-contact-sidebar-book={ target.BookID }
+		data-contact-sidebar-provider={ target.Provider }
+		data-contact-sidebar-name={ target.Name }
+	>
+		{ children... }
+		<button
+			type="button"
+			class={ "absolute inline-flex size-6 items-center justify-center rounded text-sidebar-foreground opacity-0 transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:opacity-100 group-hover/row:opacity-100 aria-expanded:opacity-100 " + buttonPlace }
+			aria-label={ i18n.T(ctx, "contacts.sidebar_menu.options", "place", target.Name) }
+			aria-haspopup="menu"
+			aria-expanded="false"
+			data-contact-sidebar-menu
+		>
+			@icon.Ellipsis(icon.Props{Class: "size-3.5"})
+		</button>
+	</div>
+}
+
+// ContactsSidebarContextMenu is the contacts sidebar rows' menu; app.js shows
+// the items that apply to the row it opened on.
+templ ContactsSidebarContextMenu() {
+	<div class="contents" data-contacts-sidebar-context-menu>
+		@popover.Popover(popover.Props{ID: "contacts-sidebar-context-menu"}) {
+			<span class="pointer-events-none fixed left-0 top-0 size-px" aria-hidden="true" data-point-popover-anchor { popover.Anchor(ctx)... }></span>
+			@popover.Content(popover.ContentProps{
+				Side:  popover.SideBottom, Align: popover.AlignStart,
+				SideOffset:     2,
+				Class:      "z-50 " + fitMenuWidth + " rounded-md border border-border bg-popover p-1 shadow-md focus:outline-none",
+				Attributes: templ.Attributes{"role": "menu", "aria-label": i18n.T(ctx, "contacts.sidebar_menu.label")},
+			}) {
+				@dropdownmenu.Label(dropdownmenu.LabelProps{Class: sidebarContextTitleClass, Attributes: templ.Attributes{"data-sidebar-context-title": ""}})
+				@sidebarContextItem("new-here", i18n.T(ctx, "contacts.sidebar_menu.new_here"), "") {
+					@icon.UserPlus(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("import-here", i18n.T(ctx, "contacts.sidebar_menu.import_here"), "") {
+					@icon.Upload(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("export-here", i18n.T(ctx, "contacts.sidebar_menu.export_here"), "") {
+					@icon.Download(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("export-all", i18n.T(ctx, "contacts.export_all"), "") {
+					@icon.Download(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("sync-now", i18n.T(ctx, "contacts.sidebar_menu.sync_now"), "") {
+					@icon.RefreshCw(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("find-books", i18n.T(ctx, "contacts.sidebar_menu.find_books"), "") {
+					@icon.Radar(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("account-settings", i18n.T(ctx, "contacts.sidebar_menu.account_settings"), "") {
+					@icon.Settings(icon.Props{Class: "size-4"})
+				}
+				@sidebarContextItem("stop-syncing", i18n.T(ctx, "contacts.sidebar_menu.stop_syncing"), "text-destructive "+menuDestructiveClass) {
+					@icon.CircleMinus(icon.Props{Class: "size-4"})
+				}
+			}
+		}
+	</div>
+}
+
+// ContactsSidebarOtherBooks lists, folded away under an account, the
+// address books its server has that Kuldeep doesn't sync. Nothing is stored:
+// opening it, or its discovery button, asks the server (app.js), and each
+// book found has a button that starts syncing it.
+templ ContactsSidebarOtherBooks(account models.Account) {
+	// Folded away and opened as the calendar's Other calendars are.
+	@collapsible.Collapsible(collapsible.Props{Class: "mt-0.5", Attributes: templ.Attributes{"data-contact-other-books": account.ID, "data-contact-other-books-state": "idle"}}) {
+		<div class="group/books flex items-center gap-1 pl-7 pr-1">
+			<div class="group min-w-0 flex-1">
+				<button { collapsible.Trigger(ctx)... } data-contact-other-books-toggle class="group flex min-h-7 w-full items-center gap-1.5 rounded-md py-1 pr-2 text-left text-[11px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring">
+					@icon.ChevronRight(icon.Props{Class: "size-3 shrink-0 transition-transform group-aria-expanded:rotate-90"})
+					<span class="min-w-0 flex-1 truncate">{ i18n.T(ctx, "contacts.other_books.title") }</span>
+					<span class="inline-flex shrink-0 tabular-nums" data-contact-other-books-count></span>
+				</button>
+			</div>
+			@tooltip.Tooltip() {
+				<span class="contents" { tooltip.Trigger(ctx)... }>
+					// Shown on hover or focus, and while it looks (input.css).
+					<button type="button" class="inline-flex size-6 shrink-0 items-center justify-center rounded text-sidebar-foreground opacity-0 transition-opacity hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:opacity-100 group-hover/books:opacity-100" aria-label={ i18n.T(ctx, "contacts.other_books.discover") } data-contact-other-books-discover>
+						<span class="inline-flex" data-contact-other-books-discover-icon>
+							@icon.Radar(icon.Props{Class: "size-3.5"})
+						</span>
+					</button>
+				</span>
+				@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideRight, ShowArrow: true}) {
+					{ i18n.T(ctx, "contacts.other_books.discover") }
+				}
+			}
+		</div>
+		@collapsible.Content() {
+			<div class="space-y-0.5 pt-0.5" role="group" aria-label={ i18n.T(ctx, "contacts.other_books.for", "account", contactSidebarAccountName(account)) } data-contact-other-books-list></div>
+		}
+		<template data-contact-other-book-template>
+			<div class="group flex min-h-8 items-center gap-2.5 rounded-md py-1.5 pl-7 pr-1 text-[12px] text-sidebar-foreground transition-colors hover:bg-sidebar-accent/60" data-contact-other-book>
+				<span class="flex size-4 shrink-0 items-center justify-center opacity-60">
+					@icon.BookUser(icon.Props{Class: "size-3.5"})
+				</span>
+				<span class="min-w-0 flex-1 truncate opacity-70" data-contact-other-book-name></span>
+				<button type="button" class="inline-flex size-6 shrink-0 items-center justify-center rounded text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground" data-contact-other-book-sync>
+					<span class="inline-flex" data-contact-other-book-sync-icon>
+						@icon.Plus(icon.Props{Class: "size-3.5"})
+					</span>
+				</button>
+			</div>
+		</template>
+		<template data-contact-other-books-message-template>
+			<p class="py-1.5 pl-7 pr-2 text-[11px] text-sidebar-foreground/70" data-contact-other-books-message></p>
+		</template>
+	}
+}
+
+// ContactsBookStopDialog confirms that Kuldeep stops syncing an address book,
+// and asks what happens to the contacts living in it. Removing them first
+// asks where the ones that also live in other places go: the dialog grows
+// into a sorter of those contacts (data-contacts-book-stop-step="sort"),
+// as the calendar's event dialog grows into its editor. app.js fills it in.
+templ ContactsBookStopDialog() {
+	@dialog.Dialog(dialog.Props{ID: "contacts-book-stop-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl normal-case tracking-normal", Attributes: templ.Attributes{"data-contacts-book-stop-content": ""}}) {
+			<div class="grid gap-4" data-contacts-book-stop-step="confirm">
+				@dialog.Header() {
+					@dialog.Title(dialog.TitleProps{Attributes: templ.Attributes{"data-contacts-book-stop-title": ""}}) {
+						{ i18n.T(ctx, "contacts.book_stop.title_fallback") }
+					}
+					@dialog.Description() {
+						{ i18n.T(ctx, "contacts.book_stop.note") }
+					}
+				}
+				<form class="space-y-3" data-contacts-book-stop-form>
+					<p class="text-sm text-muted-foreground" data-contacts-book-stop-living></p>
+					<fieldset class="space-y-2" data-contacts-book-stop-choice>
+						@radiogroup.RadioGroup(radiogroup.Props{Class: "space-y-2"}) {
+							<div class="rounded-lg border border-border has-[:checked]:border-primary/50 has-[:checked]:bg-primary/[0.04]">
+								<label class="flex cursor-pointer items-start gap-3 p-3">
+									@radiogroup.Item(radiogroup.ItemProps{Name: "release", Value: "remove", Checked: true, Class: "mt-0.5 shrink-0"})
+									<span class="space-y-0.5">
+										<span class="block text-sm font-medium">{ i18n.T(ctx, "contacts.book_stop.remove") }</span>
+										<span class="block text-xs text-muted-foreground">{ i18n.T(ctx, "contacts.book_stop.remove_detail") }</span>
+									</span>
+								</label>
+								// Contacts that also live in other places need a new main
+								// location before Kuldeep can remove the book's.
+								<div class="flex items-center gap-2 border-t border-border/70 px-3 py-2 pl-10" data-contacts-book-stop-movers hidden>
+									<span class="min-w-0 flex-1 text-xs" data-contacts-book-stop-movers-text></span>
+									<button type="button" class="inline-flex h-7 shrink-0 items-center rounded-md border border-border bg-background px-2.5 text-xs font-semibold hover:bg-accent" data-contacts-book-stop-sort-open>
+										{ i18n.T(ctx, "contacts.book_stop.choose") }
+									</button>
+								</div>
+							</div>
+							<label class="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 has-[:checked]:border-primary/50 has-[:checked]:bg-primary/[0.04]">
+								@radiogroup.Item(radiogroup.ItemProps{Name: "release", Value: "keep", Class: "mt-0.5 shrink-0"})
+								<span class="space-y-0.5">
+									<span class="block text-sm font-medium">{ i18n.T(ctx, "contacts.book_stop.keep") }</span>
+									<span class="block text-xs text-muted-foreground">{ i18n.T(ctx, "contacts.book_stop.keep_detail") }</span>
+								</span>
+							</label>
+						}
+					</fieldset>
+					<p class="text-xs text-muted-foreground" data-contacts-book-stop-copies hidden></p>
+					<p class="rounded-md border border-amber-500/30 bg-amber-500/[0.08] px-3 py-2 text-xs text-amber-800 dark:text-amber-200" data-contacts-book-stop-last hidden>{ i18n.T(ctx, "contacts.book_stop.last") }</p>
+					@dialog.Footer() {
+						<button { dialog.CloseFor("contacts-book-stop-dialog")... } class="inline-flex h-9 items-center justify-center rounded-md border border-border px-3 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-foreground">{ i18n.T(ctx, "common.cancel") }</button>
+						<button type="submit" class="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-destructive px-3 text-sm font-semibold text-white hover:bg-destructive/90 disabled:pointer-events-none disabled:opacity-50" data-contacts-book-stop-confirm>
+							{ i18n.T(ctx, "contacts.book_stop.confirm") }
+						</button>
+					}
+				</form>
+			</div>
+			<div class="grid gap-4" data-contacts-book-stop-step="sort" hidden>
+				@dialog.Header() {
+					@dialog.Title() {
+						{ i18n.T(ctx, "contacts.book_sort.title") }
+					}
+					@dialog.Description() {
+						{ i18n.T(ctx, "contacts.book_sort.note") }
+					}
+				}
+				<div class="grid min-h-0 gap-4 md:grid-cols-2">
+					<section class="flex min-h-0 flex-col gap-2 rounded-lg border border-border p-3" data-contacts-book-sort-pending>
+						<div class="flex items-center justify-between gap-2">
+							<span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "contacts.book_sort.pending") }</span>
+							<span class="text-xs tabular-nums text-muted-foreground" data-contacts-book-sort-pending-count></span>
+						</div>
+						@input.Input(input.Props{Type: input.TypeSearch, Class: "h-8 text-sm", Placeholder: i18n.T(ctx, "contacts.book_sort.search"), Attributes: templ.Attributes{"data-contacts-book-sort-search": "", "aria-label": i18n.T(ctx, "contacts.book_sort.search")}})
+						<div class="flex items-center justify-between gap-2 text-xs">
+							<button type="button" class="font-semibold underline-offset-2 hover:underline" data-contacts-book-sort-select-all>{ i18n.T(ctx, "contacts.book_sort.select_all") }</button>
+							<span class="tabular-nums text-muted-foreground transition-opacity duration-150" data-contacts-book-sort-selected></span>
+						</div>
+						// As tall as the screen allows, up to a roomy list.
+						<div class="h-[min(28rem,calc(100dvh-24rem))] min-h-40 overflow-y-auto overscroll-contain rounded-md border border-border/70 bg-background/60 p-1 [&>*+*]:mt-1" role="listbox" aria-multiselectable="true" aria-label={ i18n.T(ctx, "contacts.book_sort.pending") } data-contacts-book-sort-list></div>
+						<p class="py-6 text-center text-xs text-muted-foreground" data-contacts-book-sort-empty hidden>{ i18n.T(ctx, "contacts.book_sort.all_placed") }</p>
+					</section>
+					<section class="flex min-h-0 flex-col gap-2" data-contacts-book-sort-places>
+						<span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{ i18n.T(ctx, "contacts.book_sort.places") }</span>
+						<div class="h-[min(33.5rem,calc(100dvh-19rem))] min-h-48 space-y-2 overflow-y-auto overscroll-contain pr-1" data-contacts-book-sort-place-list></div>
+					</section>
+				</div>
+				<template data-contacts-book-sort-row-template>
+					<div class="flex cursor-default select-none items-center gap-2 rounded-sm px-2 py-1.5 text-sm transition-colors hover:bg-accent hover:text-accent-foreground aria-selected:bg-accent aria-selected:text-accent-foreground" role="option" aria-selected="false" draggable="true" data-contacts-book-sort-row>
+						@icon.User(icon.Props{Class: "size-3.5 shrink-0 text-muted-foreground"})
+						// The other locations Kuldeep Sync keeps it in, and a
+						// tooltip saying so; rows without any drop the tooltip.
+						@tooltip.Tooltip() {
+							<span class="contents" { tooltip.Trigger(ctx)... }>
+								<span class="min-w-0 flex-1 truncate">
+									<span data-contacts-book-sort-row-name></span>
+									<span class="text-xs text-muted-foreground" data-contacts-book-sort-row-copies></span>
+								</span>
+							</span>
+							@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideTop, ShowArrow: true, HoverDelay: 400, Class: "max-w-72 px-3 py-1.5 text-xs", Attributes: templ.Attributes{"data-contacts-book-sort-row-tip": ""}}) {
+								<span data-contacts-book-sort-row-tip-text></span>
+							}
+						}
+					</div>
+				</template>
+				<template data-contacts-book-sort-place-template>
+					<div class="rounded-lg border border-border p-3 transition-[border-color,background-color,opacity] duration-150 data-[drop=ok]:border-primary data-[drop=ok]:bg-primary/[0.06] data-[drop=no]:opacity-50" data-contacts-book-sort-place>
+						<div class="flex items-center gap-2">
+							<span class="min-w-0 flex-1 truncate text-sm font-medium" data-contacts-book-sort-place-name></span>
+							<span class="text-xs tabular-nums text-muted-foreground" data-contacts-book-sort-place-count></span>
+						</div>
+						// Only on Kuldeep Local, which every contact can move to.
+						<p class="mt-1 text-xs text-muted-foreground" hidden data-contacts-book-sort-place-local-note>{ i18n.T(ctx, "contacts.book_sort.local_note") }</p>
+						<div class="mt-2 flex flex-wrap items-center gap-1.5">
+							// Says why it is grayed out, when some selected contact has no
+							// copy here; the hover is on the wrapper, as the button takes none.
+							@tooltip.Tooltip() {
+								<span class="inline-flex" data-contacts-book-sort-hint { tooltip.Trigger(ctx)... }>
+									<button type="button" class="inline-flex h-7 items-center rounded-md bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-[background-color,opacity,color] duration-200 hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-40" data-contacts-book-sort-move><span data-contacts-book-sort-label></span></button>
+								</span>
+								@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideTop, ShowArrow: true, Class: "max-w-64 px-3 py-1.5 text-xs"}) {
+									<span data-contacts-book-sort-hint-text></span>
+								}
+							}
+							// Says why it is grayed out, when some selected contact has no
+							// copy here; the hover is on the wrapper, as the button takes none.
+							@tooltip.Tooltip() {
+								<span class="inline-flex" data-contacts-book-sort-hint { tooltip.Trigger(ctx)... }>
+									<button type="button" class="inline-flex h-7 items-center rounded-md border border-border px-2.5 text-xs font-semibold transition-[background-color,opacity] duration-200 hover:bg-accent disabled:pointer-events-none disabled:opacity-40" data-contacts-book-sort-move-all><span data-contacts-book-sort-label></span></button>
+								</span>
+								@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideTop, ShowArrow: true, Class: "max-w-64 px-3 py-1.5 text-xs"}) {
+									<span data-contacts-book-sort-hint-text></span>
+								}
+							}
+							<button type="button" class="group ml-auto inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-[background-color,opacity,color] duration-200 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40" aria-expanded="false" data-contacts-book-sort-show>
+								{ i18n.T(ctx, "contacts.book_sort.show") }
+								@icon.ChevronDown(icon.Props{Class: "size-3 transition-transform duration-200 group-aria-expanded:rotate-180"})
+							</button>
+						</div>
+						// The contacts placed here, opened and closed as the
+						// collapsible does, to select and send back.
+						<div class="grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 ease-out [&[data-open]]:grid-rows-[1fr]" data-contacts-book-sort-placed-wrap>
+							<div class="min-h-0 overflow-hidden">
+								<div class="mt-2 flex items-center justify-between gap-2 text-xs">
+									<button type="button" class="font-semibold underline-offset-2 hover:underline" data-contacts-book-sort-placed-select-all></button>
+									<button type="button" class="inline-flex h-6 items-center gap-1 rounded-md px-2 font-semibold text-muted-foreground transition-[background-color,opacity,color] duration-200 hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40" data-contacts-book-sort-unplace-selected>
+										@icon.Undo2(icon.Props{Class: "size-3.5"})
+										<span data-contacts-book-sort-label></span>
+									</button>
+								</div>
+								<div class="mt-1.5 max-h-48 overflow-y-auto rounded-md border border-border/70 bg-background/60 p-1 [&>*+*]:mt-1" role="listbox" aria-multiselectable="true" data-contacts-book-sort-placed></div>
+							</div>
+						</div>
+					</div>
+				</template>
+				@dialog.Footer(dialog.FooterProps{Class: "sm:justify-between"}) {
+					<button type="button" class="inline-flex h-9 items-center justify-center rounded-md border border-border px-3 text-sm font-semibold text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-40" data-contacts-book-sort-rest-local>
+						{ i18n.T(ctx, "contacts.book_sort.rest_local") }
+					</button>
+					<button type="button" class="inline-flex h-9 items-center justify-center rounded-md bg-primary px-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:pointer-events-none disabled:opacity-50" data-contacts-book-sort-done>
+						{ i18n.T(ctx, "common.done") }
+					</button>
+				}
+			</div>
+		}
+	}
+}

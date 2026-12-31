@@ -1,0 +1,60 @@
+package views
+
+import (
+	"context"
+	"strings"
+
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/models"
+)
+
+func emailPrintSubject(ctx context.Context, email *models.Email) string {
+	if subject := strings.TrimSpace(email.Subject); subject != "" {
+		return i18n.Subject(ctx, subject)
+	}
+	return i18n.T(ctx, "mail.no_subject")
+}
+
+// emailPrintAttachments names the files attached to the message, leaving out
+// the images shown in its body.
+func emailPrintAttachments(email *models.Email) string {
+	var names []string
+	for _, attachment := range email.Attachments {
+		if !attachment.Inline && strings.TrimSpace(attachment.Filename) != "" {
+			names = append(names, attachment.Filename)
+		}
+	}
+	return strings.Join(names, ", ")
+}
+
+// EmailPrintHeader heads a message's body when it is printed: its subject,
+// who sent it to whom and when, and its attachments. It is styled inline,
+// since it goes into the message's own document.
+templ EmailPrintHeader(email *models.Email) {
+	<div data-kuldeep-print-header style="font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; color: #111; margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid #ccc;">
+		<div style="font-size: 20px; font-weight: 600; margin: 0 0 10px;">{ emailPrintSubject(ctx, email) }</div>
+		<table style="border-collapse: collapse; font: inherit; color: inherit;">
+			@emailPrintRow(i18n.T(ctx, "mail.filters.from"), formatContacts([]models.Contact{email.From}))
+			if len(email.To) > 0 {
+				@emailPrintRow(i18n.T(ctx, "mail.field.to"), formatContacts(email.To))
+			}
+			if len(email.CC) > 0 {
+				@emailPrintRow(i18n.T(ctx, "mail.field.cc"), formatContacts(email.CC))
+			}
+			if len(email.BCC) > 0 {
+				@emailPrintRow(i18n.T(ctx, "mail.field.bcc"), formatContacts(email.BCC))
+			}
+			@emailPrintRow(i18n.T(ctx, "mail.column.date"), email.DateFull)
+			if names := emailPrintAttachments(email); names != "" {
+				@emailPrintRow(i18n.T(ctx, "mail.filters.attachments"), names)
+			}
+		</table>
+	</div>
+}
+
+templ emailPrintRow(label, value string) {
+	<tr>
+		<td style="color: #555; padding: 1px 12px 1px 0; vertical-align: top; white-space: nowrap;">{ label }</td>
+		<td style="padding: 1px 0; overflow-wrap: anywhere;">{ value }</td>
+	</tr>
+}

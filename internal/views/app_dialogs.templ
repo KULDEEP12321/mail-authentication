@@ -1,0 +1,139 @@
+package views
+
+import (
+	"kuldeep/internal/i18n"
+	"kuldeep/components/button"
+	"kuldeep/components/drawer"
+	"kuldeep/components/dialog"
+	"kuldeep/components/input"
+	"kuldeep/components/label"
+	"kuldeep/components/popover"
+	"kuldeep/components/toast"
+	"kuldeep/utils"
+)
+
+// AppDialogs are the dialogs every webmail page shares: the questions, and
+// the mailbox size and folder appearance dialogs, so any page can open them.
+// The phone sheet is where the page's menus open on phones, and the toaster
+// shows the page's toasts (showKuldeepToast in app.js).
+templ AppDialogs() {
+	@MailboxSizeDialog()
+	@FolderAppearanceDialog()
+	@AppQuestionDialogs()
+	@drawer.PhoneSheet()
+	@toast.Toaster(toast.ToasterProps{Expand: true})
+}
+
+// AppQuestionDialogs are the dialogs the app asks questions with instead of
+// the browser's own popups. window.kuldeepConfirm and window.kuldeepPrompt
+// (actions.js) fill in their text and open them, and so do forms marked
+// data-confirm.
+templ AppQuestionDialogs() {
+	@dialog.Dialog(dialog.Props{ID: "app-confirm-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: "sm:max-w-md", Attributes: templ.Attributes{"data-app-confirm": ""}}) {
+			@dialog.Header() {
+				@dialog.Title(dialog.TitleProps{Attributes: templ.Attributes{"data-app-confirm-title": ""}}) {
+					{ i18n.T(ctx, "common.are_you_sure") }
+				}
+				@dialog.Description(dialog.DescriptionProps{Attributes: templ.Attributes{"data-app-confirm-message": ""}})
+			}
+			@dialog.Footer() {
+				@button.Button(button.Props{Variant: button.VariantOutline, Attributes: utils.MergeAttributes(dialog.Close(ctx), templ.Attributes{"data-app-confirm-cancel": ""})}) {
+					{ i18n.T(ctx, "common.cancel") }
+				}
+				@button.Button(button.Props{Attributes: templ.Attributes{"data-app-confirm-accept": ""}}) {
+					{ i18n.T(ctx, "common.continue") }
+				}
+				@button.Button(button.Props{Variant: button.VariantDestructive, Attributes: templ.Attributes{"data-app-confirm-accept-destructive": "", "style": "display: none"}}) {
+					{ i18n.T(ctx, "shortcuts.delete") }
+				}
+			}
+		}
+	}
+	@dialog.Dialog(dialog.Props{ID: "app-prompt-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: "sm:max-w-md", Attributes: templ.Attributes{"data-app-prompt": ""}}) {
+			<form class="grid gap-4" data-app-prompt-form>
+				@dialog.Header() {
+					@dialog.Title(dialog.TitleProps{Attributes: templ.Attributes{"data-app-prompt-title": ""}})
+					@dialog.Description(dialog.DescriptionProps{Class: "whitespace-pre-line", Attributes: templ.Attributes{"data-app-prompt-message": "", "hidden": ""}})
+				}
+				<div class="grid gap-2" data-app-prompt-field>
+					@label.Label(label.Props{For: "app-prompt-input", Attributes: templ.Attributes{"data-app-prompt-label": ""}})
+					@input.Input(input.Props{ID: "app-prompt-input", Attributes: templ.Attributes{"autocomplete": "off", "data-app-prompt-input": ""}})
+				</div>
+				// A second field, for prompts that ask two things.
+				<div class="grid gap-2" data-app-prompt-field hidden>
+					@label.Label(label.Props{For: "app-prompt-input-2", Attributes: templ.Attributes{"data-app-prompt-label": ""}})
+					@input.Input(input.Props{ID: "app-prompt-input-2", Attributes: templ.Attributes{"autocomplete": "off", "data-app-prompt-input": ""}})
+				</div>
+				@dialog.Footer() {
+					// An extra choice beside the answer, such as removing what is edited.
+					@button.Button(button.Props{Variant: button.VariantOutline, Class: "sm:mr-auto", Attributes: templ.Attributes{"data-app-prompt-extra": "", "hidden": ""}})
+					@button.Button(button.Props{Attributes: dialog.Close(ctx), Variant: button.VariantOutline}) {
+						{ i18n.T(ctx, "common.cancel") }
+					}
+					@button.Button(button.Props{Type: "submit", Attributes: templ.Attributes{"data-app-prompt-accept": ""}}) {
+						{ i18n.T(ctx, "common.ok") }
+					}
+				}
+			</form>
+		}
+	}
+}
+
+// pointPopover is a popover placed at a spot on the screen, such as where
+// something was dropped, with an arrow pointing there when arrow is set. Its
+// anchor is a one-pixel point that the script moves to that spot before
+// opening it with templ.popover.open.
+templ pointPopover(id string, side popover.Side, align popover.Align, arrow bool, contentClass string, attributes templ.Attributes) {
+	<div class="contents" { attributes... }>
+		@popover.Popover(popover.Props{ID: id}) {
+			<span class="pointer-events-none fixed left-0 top-0 size-px" aria-hidden="true" data-point-popover-anchor { popover.Anchor(ctx)... }></span>
+			@popover.Content(popover.ContentProps{Side: side, Align: align, ShowArrow: arrow, DisableClickAway: true, DisableESC: true, Class: contentClass, Attributes: templ.Attributes{"role": "dialog"}}) {
+				{ children... }
+			}
+		}
+	</div>
+}
+
+// ComposeDropChoice asks, in the middle of a compose form, whether images
+// dropped on it go in the message or become attachments. Each form has its
+// own, inside it, so it works above the compose dialog.
+templ ComposeDropChoice(id string) {
+	@pointPopover(id, popover.SideBottom, popover.AlignCenter, false, "w-80 p-3", templ.Attributes{"data-compose-drop-choice": ""}) {
+		<div class="space-y-3" aria-label={ i18n.T(ctx, "compose.drop.label") }>
+			<div>
+				<p class="text-sm font-medium" data-compose-drop-label></p>
+				<p class="mt-0.5 text-xs text-muted-foreground" data-compose-drop-limit></p>
+			</div>
+			<div class="flex justify-end gap-2">
+				@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-compose-drop-action": "cancel"}}) {
+					{ i18n.T(ctx, "common.cancel") }
+				}
+				@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-compose-drop-action": "attach"}}) {
+					{ i18n.T(ctx, "compose.drop.attach") }
+				}
+				@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-compose-drop-action": "inline"}}) {
+					{ i18n.T(ctx, "compose.drop.inline") }
+				}
+			</div>
+		</div>
+	}
+}
+
+// CalendarMoveConfirm asks, next to where an event was dropped or resized,
+// before it changes.
+templ CalendarMoveConfirm() {
+	@pointPopover("calendar-move-confirm", popover.SideBottom, popover.AlignStart, true, "w-72 p-3", templ.Attributes{"data-calendar-move-confirm": ""}) {
+		<p class="font-semibold" data-calendar-move-title></p>
+		<p class="mt-1 text-xs text-muted-foreground" data-calendar-move-detail></p>
+		<div class="mt-3 flex justify-end gap-2">
+			@button.Button(button.Props{Variant: button.VariantOutline, Size: button.SizeSm, Attributes: templ.Attributes{"data-calendar-move-cancel": ""}}) {
+				{ i18n.T(ctx, "common.cancel") }
+			}
+			@button.Button(button.Props{Size: button.SizeSm, Attributes: templ.Attributes{"data-calendar-move-confirm-button": ""}}) {
+				{ i18n.T(ctx, "mail.move.confirm") }
+			}
+		</div>
+	}
+}

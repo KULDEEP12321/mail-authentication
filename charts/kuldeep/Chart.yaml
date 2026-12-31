@@ -1,0 +1,7 @@
+apiVersion: v2
+name: kuldeep
+description: Kuldeep, a self-hosted webmail and contacts/calendar client, as a single-replica StatefulSet-like Deployment backed by a persistent SQLite volume.
+type: application
+version: 0.1.17
+appVersion: "0.30.0"
+kubeVersion: ">=1.25.0-0"

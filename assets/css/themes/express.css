@@ -1,0 +1,4255 @@
+/* === EXPRESS THEME === */
+/* Old desktop mail: silver window chrome, bevelled 3D controls, white panes,
+   navy selection and title-bar gradients. Express is always light, so it has
+   no dark palette. */
+
+/* Wine's Tahoma replacement (LGPL, see assets/fonts/README.md), downloaded
+   when the theme is active. It comes before an installed Tahoma: Linux
+   systems often have this same Wine font installed with its bitmap strikes
+   (8 to 16px), which Chrome draws instead of the outlines and blurs at any
+   display scale but 1. This copy has the strikes removed. */
+@font-face {
+  font-family: "Express Tahoma";
+  src: url("/assets/fonts/wine-tahoma.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Express Tahoma";
+  src: url("/assets/fonts/wine-tahoma-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+[data-theme="express"] {
+  --radius: 0px;
+  --foreground: #000000;
+  --card: #ffffff;
+  --card-foreground: #000000;
+  --popover: #ffffff;
+  --popover-foreground: #000000;
+  --primary: #0a246a;
+  --primary-foreground: #ffffff;
+  --secondary: #d4d0c8;
+  --secondary-foreground: #000000;
+  --muted: #e4e1db;
+  --muted-foreground: #555555;
+  --accent: #c8d5ec;
+  --accent-foreground: #000000;
+  --destructive: #c00000;
+  --success: #2d7d2d;
+  --border: #a0a0a0;
+  --input: #808080;
+  --ring: #0a246a;
+  --sidebar: #ffffff;
+  --sidebar-foreground: #000000;
+  --sidebar-primary: #0a246a;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e4e1db;
+  --sidebar-accent-foreground: #000000;
+  --sidebar-border: #a0a0a0;
+  --sidebar-ring: #0a246a;
+  --paper: #ffffff;
+  --paper-foreground: #000000;
+  --copper: #0a246a;
+  --brass: #808080;
+  --ink: #000000;
+
+  /* Bevel materials */
+  --xp-face: #d4d0c8;
+  --xp-light: #ffffff;
+  --xp-mid: #808080;
+  --xp-dark: #404040;
+  --xp-title: linear-gradient(90deg, #0a246a 0%, #3a6ea5 55%, #a6caf0 100%);
+  --xp-title-foreground: #ffffff;
+  /* The phone's title bar is solid: its buttons sit at the right end, where
+     the gradient turns pale. */
+  --xp-title-solid: #0a246a;
+  --xp-tip: #ffffe1;
+  --xp-tip-foreground: #000000;
+  --xp-select: #0a246a;
+  --xp-select-foreground: #ffffff;
+  --xp-frame: #000000;
+  --xp-count: #0000ff;
+  /* The line between rows that follow one another in a white pane. */
+  --xp-row-line: color-mix(in srgb, var(--xp-mid) 35%, var(--paper));
+  /* A dialog's title strip and its caption buttons. Phones keep these touch
+     sizes; desktops use the tighter ones below. */
+  --xp-caption-strip: 36px;
+  --xp-caption-font: 1.125rem;
+  --xp-caption-button-width: 28px;
+  --xp-caption-button-height: 26px;
+  --xp-bevel-out: inset -1px -1px 0 var(--xp-dark), inset 1px 1px 0 var(--xp-light), inset -2px -2px 0 var(--xp-mid), inset 2px 2px 0 var(--xp-face);
+  --xp-bevel-in: var(--xp-edge-in), inset 2px 2px 0 var(--xp-dark), inset -2px -2px 0 var(--xp-face);
+  --xp-bevel-pressed: inset 1px 1px 0 var(--xp-dark), inset -1px -1px 0 var(--xp-light), inset 2px 2px 0 var(--xp-mid), inset -2px -2px 0 var(--xp-face);
+  /* The thin 1px edges of flat toolbar buttons: raised under the pointer,
+     sunken while latched. */
+  --xp-edge-out: inset -1px -1px 0 var(--xp-mid), inset 1px 1px 0 var(--xp-light);
+  --xp-edge-in: inset 1px 1px 0 var(--xp-mid), inset -1px -1px 0 var(--xp-light);
+  /* A latched toggle's face, lighter than the buttons around it. */
+  --xp-latched: color-mix(in srgb, var(--xp-face), var(--xp-light));
+  /* How far a pressed button's label moves. */
+  --xp-press-shift: 1px 1px;
+  /* Where the dotted focus rectangle sits: inside a button or field's bevel,
+     around a small control such as a check box, and on the edge of a row
+     in a list. */
+  --xp-focus-offset: -3px;
+  --xp-focus-around: 1px;
+  --xp-focus-item: -2px;
+  --xp-font: "Express Tahoma", Tahoma, Verdana, "DejaVu Sans", "Segoe UI", sans-serif;
+
+  --font-sans: var(--xp-font);
+  --font-serif: var(--xp-font);
+  --shadow-card: none;
+  --shadow-card-hover: none;
+  --shadow-raised: none;
+  --shadow-emboss: none;
+  --shadow-inset: none;
+  --shadow-paper: none;
+  --mail-header-shade: none;
+  --shadow-button: none;
+  --shadow-button-pressed: none;
+}
+
+/* === TYPE === */
+
+[data-theme="express"] body,
+[data-theme="express"] .font-sans,
+[data-theme="express"] .font-serif {
+  font-family: var(--xp-font);
+}
+
+/* No ligatures, as Tahoma had none on Windows. Wine's bold Tahoma also has a
+   regular-weight "fi", which left words like "Unified" half bold. */
+[data-theme="express"] body {
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  font-variant-ligatures: none;
+}
+
+[data-theme="express"] ::selection {
+  background-color: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+/* === DENSITY === */
+
+/* On desktops Express is about as compact as the classic look it follows,
+   though not as small: a 14px root size shrinks everything sized in rem
+   together (text, spacing, buttons, list rows), and the title strips and
+   menus are tighter still. Phones keep their larger touch sizes. */
+@media (min-width: 1024px) {
+  html[data-theme="express"] {
+    font-size: 87.5%;
+    --xp-caption-strip: 26px;
+    --xp-caption-font: 0.9375rem;
+    --xp-caption-button-width: 22px;
+    --xp-caption-button-height: 20px;
+  }
+
+  [data-theme="express"] :is([data-slot="select-item"], [data-slot="dropdown-menu-item"], [data-slot="dropdown-menu-checkbox-item"], [data-slot="dropdown-menu-radio-item"], [data-slot="dropdown-menu-sub-trigger"], [data-slot="combobox-item"]) {
+    padding-block: 0.1875rem;
+  }
+}
+
+/* === SURFACES === */
+
+[data-theme="express"] .surface-desk {
+  background: var(--background);
+}
+
+[data-theme="express"] .surface-leather {
+  background: var(--sidebar);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] .surface-paper {
+  background: var(--paper);
+  color: var(--paper-foreground);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] .raised {
+  box-shadow: var(--xp-bevel-out);
+}
+
+[data-theme="express"] .groove {
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] .embossed,
+[data-theme="express"] .debossed {
+  text-shadow: none;
+}
+
+[data-theme="express"] .divider-etched {
+  height: 2px;
+  background: none;
+  border-top: 1px solid var(--xp-mid);
+  border-bottom: 1px solid var(--xp-light);
+}
+
+/* === PANES === */
+
+/* The reader is one white, sunken pane in the silver window: no silver
+   margin around it, and a thread's messages follow one another with a line
+   between them instead of floating as separate sheets. The frame keeps its
+   sunken edge in a 2px padding, so messages scrolling past don't cover it. */
+[data-theme="express"] #mail-view[data-mail-reader] .mail-view-frame {
+  --mail-frame-pad: 0;
+}
+
+[data-theme="express"] #mail-view[data-mail-reader] .mail-view-thread-frame {
+  padding: 2px;
+  background: var(--paper);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] #mail-view[data-mail-reader] :is(.mail-view-thread-toolbar, .mail-thread-card) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-theme="express"] #mail-view[data-mail-reader] .mail-view-thread-scroll {
+  gap: 0;
+}
+
+[data-theme="express"] #mail-view[data-mail-reader] .mail-thread-card {
+  border-bottom: 1px solid var(--xp-row-line);
+}
+
+/* With no message open the pane stays white. */
+[data-theme="express"] #mail-view[data-mail-reader]:has(> [data-mail-view-empty]) {
+  background: var(--paper);
+  box-shadow: var(--xp-bevel-in);
+}
+
+/* The calendar's month or week sits in a title bar like the mail folder's,
+   with its buttons in a row under it. */
+@media (min-width: 1024px) {
+  [data-theme="express"] #calendar-main > header [data-calendar-title] {
+    flex: 1 0 100%;
+    padding: 0.25rem 0.625rem;
+    background: var(--xp-title);
+    color: var(--xp-title-foreground);
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+  }
+}
+
+/* The agenda is a white pane with one row per event. html outweighs the
+   phone sheet's own padding (input.css). */
+html[data-theme="express"] :is(#calendar-agenda-list, [data-calendar-agenda-empty]) {
+  padding: 2px;
+  background: var(--paper);
+  box-shadow: var(--xp-bevel-in);
+}
+
+/* On phones the top bar is the window's title bar. */
+@media (max-width: 1023.98px) {
+  [data-theme="express"] .mobile-topbar {
+    border-bottom-color: var(--xp-dark);
+    background: var(--xp-title-solid);
+    box-shadow: none;
+  }
+
+  [data-theme="express"] .mobile-topbar :is(.mobile-topbar-button, .mobile-topbar-brand span, [data-mobile-topbar-title-text], [data-mobile-topbar-title-count]) {
+    color: var(--xp-title-foreground);
+  }
+
+  /* Sync errors and warnings keep their own colours. */
+  [data-theme="express"] .mobile-topbar:not([data-mobile-sync="error"], [data-mobile-sync="warning"]) .mobile-topbar-sync {
+    color: var(--xp-title-foreground);
+  }
+
+  [data-theme="express"] .mobile-topbar .mobile-topbar-button:active {
+    background: color-mix(in srgb, var(--xp-title-foreground) 20%, transparent);
+  }
+}
+
+/* Settings sections are etched group boxes on the dialog's silver, with the
+   section title sitting in the top edge. */
+[data-theme="express"] .settings-card {
+  --xp-group-pad: 1.5rem;
+  background: transparent;
+  border: 1px solid var(--xp-mid);
+  box-shadow: inset 1px 1px 0 var(--xp-light), 1px 1px 0 var(--xp-light);
+}
+
+@media (max-width: 1023.98px) {
+  [data-theme="express"] .settings-card {
+    --xp-group-pad: 1rem;
+  }
+}
+
+[data-theme="express"] .settings-card > :first-child h3.uppercase:first-child,
+[data-theme="express"] .settings-card > h3.uppercase:first-child {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: calc(-1 * var(--xp-group-pad) - 0.625rem);
+  margin-left: -0.25rem;
+  padding: 0 0.25rem;
+  background: var(--background);
+  color: var(--foreground);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: normal;
+}
+
+/* A title sharing a row with a control would be re-centred off the edge. */
+[data-theme="express"] .settings-card > .flex:first-child > :first-child:has(> h3.uppercase:first-child) {
+  align-self: flex-start;
+}
+
+/* Lists inside a group box are white sunken wells. */
+[data-theme="express"] .settings-card .bg-card\/60 {
+  background: var(--card);
+  border-color: transparent;
+  box-shadow: var(--xp-bevel-in);
+}
+
+/* === MESSAGE HEADER === */
+
+/* Over its white body a message has a silver band that names each line in
+   bold, "From:", "To:" and so on, as classic mail programs did. The markup is
+   the other styles' too: here its wrappers drop out (display: contents), so
+   the names and what they name share one grid, and the names take the place
+   of the words those styles start the recipients with ("to Robin"). A
+   thread's subject has a band of its own above its messages. */
+[data-theme="express"] #mail-view .mail-view-fields,
+[data-theme="express"] #mail-view .mail-view-message-header :is(.mail-view-sender, .mail-view-subject-row) {
+  display: contents;
+}
+
+[data-theme="express"] #mail-view[data-mail-reader] :is(.mail-view-thread-sender, .mail-view-message-header > .mail-view-content, .mail-view-thread-toolbar > .mail-view-content) {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(1.75rem, auto);
+  align-items: baseline;
+  gap: 0 0.5rem;
+  padding: 0.375rem 0.75rem;
+  background: var(--xp-face);
+  box-shadow: inset 0 1px 0 var(--xp-light), inset 0 -1px 0 var(--xp-mid);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/* Every line has a row of its own, so the ones a message doesn't have leave
+   no gap; the space between lines is theirs, not the grid's. */
+[data-theme="express"] #mail-view .mail-view-field-label {
+  display: block;
+  grid-column: 2;
+  padding: 1px 0;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+[data-theme="express"] #mail-view .mail-view-field {
+  display: block;
+  grid-column: 3;
+  min-width: 0;
+  margin: 0;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font-size: inherit;
+  font-weight: 400;
+  line-height: inherit;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+[data-theme="express"] #mail-view [data-mail-field="to"] { grid-row: 2; }
+[data-theme="express"] #mail-view [data-mail-field="cc"] { grid-row: 3; }
+[data-theme="express"] #mail-view [data-mail-field="bcc"] { grid-row: 4; }
+[data-theme="express"] #mail-view [data-mail-field="date"] { grid-row: 5; }
+[data-theme="express"] #mail-view [data-mail-field="folder"] { grid-row: 6; }
+[data-theme="express"] #mail-view [data-mail-field="tags"] { grid-row: 7; }
+[data-theme="express"] #mail-view [data-mail-field="subject"] { grid-row: 8; }
+
+[data-theme="express"] #mail-view .mail-view-field:is([data-mail-field="from"], [data-mail-field="tags"]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.25rem;
+}
+
+[data-theme="express"] #mail-view .mail-view-field[data-mail-field="from"] > :not(.mail-view-current-marker) {
+  min-width: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+}
+
+[data-theme="express"] #mail-view .mail-view-recipient-word {
+  display: none;
+}
+
+/* While a message loads, every line has a bar as tall as its text. The
+   sender's takes the room left on its line, so it never wraps to another. */
+[data-theme="express"] #mail-view .mail-view-field .animate-pulse {
+  height: 0.75rem;
+}
+
+[data-theme="express"] #mail-view [data-mail-field="from"] > .animate-pulse {
+  flex: 1 1 0;
+  max-width: 12rem;
+}
+
+/* The picture and the message's menu stand beside the first two lines, in
+   cells as tall as the band so they don't stretch any line. */
+[data-theme="express"] #mail-view :is(.mail-view-sender, .mail-view-thread-sender) > :is(.mail-view-avatar, [data-contact-avatar-preview-trigger]) {
+  grid-column: 1;
+  grid-row: 1 / span 9;
+  align-self: start;
+  margin-top: 1px;
+}
+
+[data-theme="express"] #mail-view :is(.mail-view-sender, .mail-view-thread-sender) .mail-view-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+[data-theme="express"] #mail-view [data-mail-message-menu] {
+  grid-column: -2 / -1;
+  grid-row: 1 / span 9;
+  align-self: start;
+  margin: calc(0.375rem + 2px) 0 0;
+}
+
+/* The message a thread was opened at is marked the way a selected item is. */
+[data-theme="express"] #mail-view .mail-view-current-marker {
+  align-self: center;
+  padding: 0 0.25rem;
+  border-color: var(--xp-select);
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+/* With room for it, the date and folder go to the right of From and To. */
+@container (min-width: 560.02px) {
+  [data-theme="express"] #mail-view[data-mail-reader] :is(.mail-view-thread-sender, .mail-view-message-header > .mail-view-content) {
+    grid-template-columns: auto auto minmax(0, 1fr) auto fit-content(16rem) minmax(1.75rem, auto);
+  }
+
+  [data-theme="express"] #mail-view .mail-view-field-label:is([data-mail-field="date"], [data-mail-field="folder"]) {
+    grid-column: 4;
+  }
+
+  [data-theme="express"] #mail-view .mail-view-field:is([data-mail-field="date"], [data-mail-field="folder"]) {
+    grid-column: 5;
+  }
+
+  [data-theme="express"] #mail-view [data-mail-field="date"] { grid-row: 1; }
+  [data-theme="express"] #mail-view [data-mail-field="folder"] { grid-row: 2; }
+
+  /* The lines below those two, and To where there is no folder, can use the
+     whole width. */
+  [data-theme="express"] #mail-view .mail-view-field:is([data-mail-field="cc"], [data-mail-field="bcc"], [data-mail-field="tags"], [data-mail-field="subject"]),
+  [data-theme="express"] #mail-view .mail-view-message-header .mail-view-field[data-mail-field="to"] {
+    grid-column: 3 / 6;
+  }
+}
+
+/* The date is in the band, so the toolbar doesn't repeat it. */
+[data-theme="express"] #mail-view :is(.mail-view-date, .mail-view-meta:has(> .mail-view-date:only-child)) {
+  display: none;
+}
+
+/* The bands have edges of their own. */
+[data-theme="express"] #mail-view .mail-view-toolbar + .h-px {
+  display: none;
+}
+
+[data-theme="express"] #mail-view :is(.mail-view-message-header, .mail-view-thread-toolbar) {
+  border-bottom: 0;
+}
+
+/* A thread's subject band: the subject on one line with its name, and the
+   count of messages under it. */
+[data-theme="express"] #mail-view[data-mail-reader] .mail-view-thread-toolbar > .mail-view-content {
+  display: block;
+}
+
+[data-theme="express"] #mail-view[data-mail-reader] .mail-view-thread-toolbar .mail-view-subject-row {
+  flex-flow: row wrap;
+  align-items: baseline;
+  gap: 0 0.5rem;
+  margin: 0;
+}
+
+[data-theme="express"] #mail-view .mail-view-thread-toolbar .mail-view-field {
+  flex: 1 1 0;
+}
+
+/* In a thread a message's band reaches the edges of its sheet, over the
+   padding that keeps the rest of the message in from them. */
+[data-theme="express"] #mail-view[data-mail-reader] .mail-thread-card > .mail-view-content {
+  --mail-band-inset: 2rem;
+  padding: 0 var(--mail-band-inset) 1.5rem;
+}
+
+[data-theme="express"] #mail-view[data-mail-reader] .mail-view-thread-sender {
+  margin-inline: calc(-1 * var(--mail-band-inset));
+}
+
+@container (max-width: 560px) {
+  [data-theme="express"] #mail-view[data-mail-reader] .mail-thread-card > .mail-view-content {
+    --mail-band-inset: 1.25rem;
+  }
+
+  /* The lines under the menu can use its column too. Cc, Bcc and the date
+     only when there is a To above them; without one they are beside it. */
+  [data-theme="express"] #mail-view .mail-view-field[data-mail-field="to"] ~ .mail-view-field,
+  [data-theme="express"] #mail-view .mail-view-field:is([data-mail-field="folder"], [data-mail-field="tags"], [data-mail-field="subject"]) {
+    grid-column: 3 / -1;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  [data-theme="express"] #mail-view[data-mail-reader] .mail-thread-card > .mail-view-content {
+    --mail-band-inset: 1rem;
+  }
+
+  /* Text is larger on phones, so the small size keeps most lines on one row. */
+  [data-theme="express"] #mail-view[data-mail-reader] :is(.mail-view-thread-sender, .mail-view-message-header > .mail-view-content, .mail-view-thread-toolbar > .mail-view-content) {
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+  }
+
+  /* A phone shows the tags with the subject. */
+  [data-theme="express"] #mail-view .mail-view-message-header .mail-view-mobile-labels {
+    grid-column: 3 / -1;
+    grid-row: 9;
+    padding: 2px 0;
+  }
+
+  [data-theme="express"] #mail-view .mail-view-thread-toolbar .mail-view-mobile-labels {
+    flex-basis: 100%;
+    padding: 2px 0;
+  }
+}
+
+/* === CORNERS === */
+
+/* Everything is square. The theme's radius is zero, but some corner sizes are
+   fixed, so those are squared here too. Badges and pills (rounded-full with
+   side padding) go square; true circles such as spinners stay round.
+   Avatars and colour dots are squared below. */
+[data-theme="express"] :is(.rounded, [class*="rounded-"]:not(.rounded-full, .rounded-none)),
+[data-theme="express"] .rounded-full:is([class*=" px-"], [class^="px-"], [class*=" sm:px-"]) {
+  border-radius: 0;
+}
+
+/* Colour dots are small framed squares, like a legend swatch in a Windows
+   chart: account colours, calendar colours, the unread and sync markers. */
+[data-theme="express"] :is(.account-color-marker, .rounded-full:is(.size-1\.5, .size-2, .size-2\.5, .size-3):empty) {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+/* Avatars are square pictures in a thin sunken frame, like an account
+   picture in the classic look. The frame is a border: an inset shadow would
+   sit under the picture. */
+[data-theme="express"] :is([data-contact-avatar], .mail-view-avatar),
+[data-theme="express"] [data-contact-avatar] :is([data-avatar-fallback], img),
+[data-theme="express"] [data-contact-avatar-preview-trigger],
+[data-theme="express"] [data-contact-avatar-preview-trigger] > span {
+  border-radius: 0;
+}
+
+[data-theme="express"] :is([data-contact-avatar], .mail-view-avatar) {
+  border: 1px solid;
+  border-color: var(--xp-mid) var(--xp-light) var(--xp-light) var(--xp-mid);
+  box-shadow: 0 0 0 1px var(--xp-face);
+}
+
+/* The colour pickers' swatches are square too, as in the Windows colour
+   dialog. */
+[data-theme="express"] .account-color-swatch {
+  border-radius: 0;
+}
+
+/* === LABELS === */
+
+/* Windows never set labels in spaced capitals: small headings, column
+   headers, weekday names and chips keep the case they are written in, with
+   normal spacing. */
+[data-theme="express"] :is(.uppercase, .mail-list-table-heading, .mail-card-layout-field-group-label, .compose-field-label) {
+  text-transform: none;
+}
+
+[data-theme="express"] :is([class*="tracking-"], .mail-list-table-heading, .mail-card-layout-field-group-label, .compose-field-label) {
+  letter-spacing: normal;
+}
+
+/* Tags are all one kind: a small silver box in a thin grey frame with plain
+   black text, whatever color each one has in the other styles. That covers
+   the reader's folder and Current tags, an account's services and server
+   type, the calendar's Today, the cards' account tag and the plain badges.
+   Colored labels keep their colors. */
+[data-theme="express"] :is([data-chip], .mail-list-card-account, [data-slot="badge"]:where([data-variant="outline"], [data-variant="secondary"]):where(:not([class*="destructive"]))) {
+  border: 1px solid var(--xp-mid);
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  font-weight: 400;
+}
+
+[data-theme="express"] [data-chip] > * {
+  opacity: 1;
+}
+
+/* A service that is off reads like a disabled control: grey embossed text
+   and a greyed picture. */
+[data-theme="express"] [data-chip][data-service-enabled="false"] {
+  color: var(--xp-mid);
+  text-shadow: 1px 1px 0 var(--xp-light);
+}
+
+[data-theme="express"] [data-chip][data-service-enabled="false"] svg {
+  filter: grayscale(1) opacity(0.55) drop-shadow(1px 1px 0 var(--xp-light));
+}
+
+/* === TABS === */
+
+/* Silver tabs on a highlight line; the selected one stands taller and covers it. */
+[data-theme="express"] [data-slot="tabs"]:not([data-email-body-style-toggle]) [data-slot="tabs-list"] {
+  width: 100%;
+  height: auto;
+  justify-content: flex-start;
+  align-items: flex-end;
+  gap: 0;
+  padding: 2px 0 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: inset 0 -1px 0 var(--xp-light);
+}
+
+/* The tabs script slides its own highlight box and clears each tab's
+   background and shadow inline; the bevelled tabs replace both. */
+[data-theme="express"] [data-slot="tabs"]:not([data-email-body-style-toggle]) [data-tabs-indicator] {
+  display: none !important;
+}
+
+[data-theme="express"] [data-slot="tabs"]:not([data-email-body-style-toggle]) [data-slot="tabs-trigger"] {
+  flex: none;
+  height: 1.75rem;
+  margin-bottom: 1px;
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face) !important;
+  color: var(--foreground);
+  font-weight: 400;
+  box-shadow: inset 1px 1px 0 var(--xp-light), inset -1px 0 0 var(--xp-dark), inset -2px 0 0 var(--xp-mid) !important;
+}
+
+[data-theme="express"] [data-slot="tabs"]:not([data-email-body-style-toggle]) [data-slot="tabs-trigger"][data-active] {
+  z-index: 2 !important;
+  height: calc(1.75rem + 3px);
+  margin: 0 -2px -1px;
+}
+
+[data-theme="express"] [data-slot="tabs"]:not([data-email-body-style-toggle]) [data-slot="tabs-trigger"]:first-of-type[data-active] {
+  margin-left: 0;
+}
+
+[data-theme="express"] [data-slot="tabs"]:not([data-email-body-style-toggle]) [data-slot="tabs-trigger"]:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+[data-theme="express"] .empty-icon-box {
+  border-radius: 0;
+  background: var(--xp-face);
+  box-shadow: var(--xp-bevel-out);
+}
+
+/* Window title bar: dialogs and popovers get the navy gradient strip. */
+[data-theme="express"] [data-slot="dialog-content"],
+[data-theme="express"] :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="combobox-content"]) {
+  border: none;
+  background-color: var(--background);
+  box-shadow: var(--xp-bevel-out), 2px 2px 0 rgba(0,0,0,0.25);
+}
+
+/* The strip is padding (not border) so the title and buttons can sit in it
+   without the dialog's overflow clipping them. A dialog that scrolls takes
+   the strip along with its title. */
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) {
+  padding-top: var(--xp-caption-strip);
+  background: var(--xp-title) top / 100% var(--xp-caption-strip) no-repeat local, var(--background);
+}
+
+/* A calendar dialog, a data dialog, the theme builder, the rule dialog, the
+   rules' activity and the contact sync setup cap their panel at the screen's
+   height; the strip above it takes part of that, or the footer would end below
+   the screen. */
+[data-theme="express"] [data-slot="dialog-content"].calendar-dialog:not(.bg-transparent) > [data-slot="dialog-panel"],
+[data-theme="express"] [data-slot="dialog-content"].custom-theme-dialog:not(.bg-transparent) > [data-slot="dialog-panel"],
+[data-theme="express"] #mail-rule-dialog:not(.bg-transparent) > [data-slot="dialog-panel"],
+[data-theme="express"] #mail-rule-activity-dialog:not(.bg-transparent) > [data-slot="dialog-panel"],
+[data-theme="express"] #contact-sync-setup-dialog:not(.bg-transparent) > [data-slot="dialog-panel"],
+[data-theme="express"] [data-slot="dialog-content"].data-dialog:not(.bg-transparent) > [data-slot="dialog-panel"] {
+  max-height: calc(100dvh - 2rem - var(--xp-caption-strip));
+}
+
+/* The dialogs that choose folders, such as Move, stop at 80% of the screen's
+   height, so the strip comes off that. */
+[data-theme="express"] [data-slot="dialog-content"].folder-picker-dialog > [data-slot="dialog-panel"] {
+  max-height: calc(80dvh - var(--xp-caption-strip));
+}
+
+/* The title of a dialog with a scrolling part sits in the strip, so that part
+   keeps the space the header had below it, and the button row under it gets
+   the etched line. */
+[data-theme="express"] [data-slot="dialog-content"].data-dialog:not(.bg-transparent) [data-data-dialog-scroll] {
+  padding-top: 1.5rem;
+}
+
+[data-theme="express"] [data-slot="dialog-content"].data-dialog [data-data-dialog-footer] {
+  border-top-color: var(--xp-mid);
+  box-shadow: inset 0 1px 0 var(--xp-light);
+}
+
+/* Each dialog lays out its own header, so the title and the close button are
+   placed against the dialog itself: the panel stops being their frame. */
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) > [data-slot="dialog-panel"] {
+  position: static;
+}
+
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) [data-slot="dialog-title"]:not(.sr-only) {
+  position: absolute;
+  top: 0;
+  left: 10px;
+  right: 2.75rem;
+  margin: 0;
+  overflow: hidden;
+  color: var(--xp-title-foreground);
+  font-family: var(--xp-font) !important;
+  font-size: var(--xp-caption-font);
+  font-weight: 700;
+  letter-spacing: normal;
+  line-height: var(--xp-caption-strip);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A header left holding only the title and close button drops out of the
+   layout, so it leaves no gap behind. The icon close buttons are told apart
+   from text Cancel buttons by their label: browsers ignore a :has() inside
+   another :has(). */
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) :has(> [data-slot="dialog-title"]):not(:has(> :not([data-slot="dialog-title"], button[data-slot="dialog-close"], button[data-contact-editor-cancel][aria-label], button[data-contact-sync-setup-cancel][aria-label]))) {
+  display: contents;
+}
+
+/* Footers that paint their own white or tinted strip take the dialog's silver,
+   with an etched line above them. */
+[data-theme="express"] [data-slot="dialog-content"] :is(.bg-card, .bg-paper, .bg-paper\/90, .bg-muted\/30).border-t,
+[data-theme="express"] [data-slot="dialog-content"] footer.border-t {
+  border-top-color: var(--xp-mid);
+  background: var(--background);
+  box-shadow: inset 0 1px 0 var(--xp-light);
+  backdrop-filter: none;
+}
+
+/* The account wizard paints its section heading and footer white; they take
+   the silver too, the heading over an etched line. */
+html:root[data-theme="express"] .account-wizard-sticky-header {
+  background: var(--background);
+  box-shadow: 0 1px 0 var(--xp-mid), 0 2px 0 var(--xp-light);
+}
+
+/* A dialog that fills a phone's screen gives its header a row and a frame of
+   its own. The title belongs in the strip there too, and nothing else is left
+   in the header, so it gives both up. */
+@media (max-width: 1023.98px) {
+  html:root[data-theme="express"] .mobile-page-dialog > [data-slot="dialog-panel"] > :first-child {
+    position: static;
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+
+  /* The signatures dialog has no gaps between its parts, so the header leaves
+     the one below the strip, and its panel fills all that the strip leaves. */
+  html:root[data-theme="express"] .signatures-dialog > [data-slot="dialog-panel"] > :first-child {
+    padding-bottom: 0.75rem;
+  }
+
+  html:root[data-theme="express"] .signatures-dialog.data-dialog:not(.bg-transparent) > [data-slot="dialog-panel"] {
+    max-height: 100%;
+  }
+}
+
+html:root[data-theme="express"] :is(.account-wizard-card-footer, .account-wizard-controls) {
+  border-top-color: var(--xp-mid);
+  background: var(--background);
+  box-shadow: inset 0 1px 0 var(--xp-light);
+}
+
+/* A section's name has no edge to keep its focus rectangle in. */
+[data-theme="express"] .account-wizard-section-title:focus-visible {
+  outline-offset: 2px;
+}
+
+/* On desktops the account wizard is laid out like a Windows wizard: a white
+   band under the title bar with the open step's name, what it is for and its
+   picture, and Back, Next and Cancel together at the bottom right. Phones
+   keep the steps' own headings, under their step bar. */
+@media (min-width: 1024px) {
+  /* Windows turned a wizard's page at once, where the other styles slide it
+     and fade the buttons. */
+  html:root[data-theme="express"] :is(.account-wizard-viewport > .flex, .account-wizard-card-footer) {
+    transition: none;
+  }
+
+  /* The band says what the dialog's description and the steps' headings say.
+     Contacts and Calendar keep the rest of theirs: a sentence and a status. */
+  html:root[data-theme="express"] .account-wizard-dialog :is([data-slot="dialog-description"], h4.account-wizard-sticky-header, .account-wizard-sticky-header h4) {
+    display: none;
+  }
+
+  [data-theme="express"] .account-wizard-dialog .account-wizard-sticky-header p {
+    margin-top: 0;
+  }
+
+  /* With its title in the title bar the header is empty, and the band takes
+     its row. */
+  [data-theme="express"] .account-wizard-dialog [data-slot="dialog-header"] {
+    display: contents;
+  }
+
+  /* From edge to edge, inside the window's frame. */
+  [data-theme="express"] .account-wizard-band {
+    display: block;
+    margin: -1.5rem calc(2px - 1.5rem) 0;
+    border-bottom: 1px solid var(--xp-mid);
+    background: var(--xp-light);
+    color: var(--foreground);
+    box-shadow: 0 1px 0 var(--xp-light);
+  }
+
+  [data-theme="express"] .account-wizard-band-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 5px 1.25rem 5px 1.5rem;
+  }
+
+  [data-theme="express"] .account-wizard-band-step[data-active="false"] {
+    display: none;
+  }
+
+  [data-theme="express"] .account-wizard-band-step h4 {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.25rem;
+  }
+
+  [data-theme="express"] .account-wizard-band-step p {
+    padding-left: 1.25rem;
+    font-size: 0.875rem;
+    line-height: 1.125rem;
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg {
+    flex-shrink: 0;
+    width: 48px;
+    height: 48px;
+  }
+
+  /* The pictures the icons have elsewhere are 16 and 32 pixels. */
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="user"] {
+    --xp-icon: image-set(url("/assets/icons/express/user-48.png") 1x, url("/assets/icons/express/user-96.png") 2x);
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="inbox"] {
+    --xp-icon: image-set(url("/assets/icons/express/internet-mail-48.png") 1x, url("/assets/icons/express/internet-mail-96.png") 2x);
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="send"] {
+    --xp-icon: image-set(url("/assets/icons/express/mail-forward-48.png") 1x, url("/assets/icons/express/mail-forward-96.png") 2x);
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="mail-check"] {
+    --xp-icon: image-set(url("/assets/icons/express/mail-send-receive-48.png") 1x, url("/assets/icons/express/mail-send-receive-96.png") 2x);
+    --xp-icon-paths: hidden;
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="server"] {
+    --xp-icon: image-set(url("/assets/icons/express/network-server-48.png") 1x, url("/assets/icons/express/network-server-96.png") 2x);
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="plug-zap"] {
+    --xp-icon: image-set(url("/assets/icons/express/network-transmit-receive-48.png") 1x, url("/assets/icons/express/network-transmit-receive-96.png") 2x);
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="book-user"] {
+    --xp-icon: image-set(url("/assets/icons/express/x-office-address-book-48.png") 1x, url("/assets/icons/express/x-office-address-book-96.png") 2x);
+  }
+
+  [data-theme="express"] .account-wizard-band-step > svg[data-lucide="calendar-days"] {
+    --xp-icon: image-set(url("/assets/icons/express/x-office-calendar-48.png") 1x, url("/assets/icons/express/x-office-calendar-96.png") 2x);
+  }
+
+  html:root[data-theme="express"] .account-wizard-card-footer {
+    display: flex;
+    justify-content: flex-end;
+    min-height: 0;
+    margin: 0 calc(2px - 1.5rem) calc(0.75rem - 1.5rem);
+    border-top-width: 1px;
+    padding: 0.75rem 1.25rem 0;
+  }
+
+  /* Back is joined to the button after it, as Windows' Back and Next were,
+     and stands apart when there is a choice of several. The add wizard's
+     Contacts step has no Back. */
+  [data-theme="express"] .account-wizard-card-footer > [data-wizard-footer-step]:not(#add-wizard-footer-step-4) {
+    gap: 0;
+  }
+
+  [data-theme="express"] .account-wizard-card-footer > [data-wizard-footer-step] > div {
+    gap: 0.5rem;
+    margin: 0;
+  }
+
+  [data-theme="express"] .account-wizard-card-footer > [data-wizard-footer-step] > button + div:has(> button:not([hidden]) ~ button:not([hidden])) {
+    margin-left: 0.5rem;
+  }
+
+  [data-theme="express"] .account-wizard-dialog .account-wizard-card-footer button {
+    justify-content: center;
+    min-width: 5.5rem;
+    height: 1.6875rem;
+    padding: 0 0.625rem;
+    font-size: 0.875rem;
+    font-weight: 400;
+  }
+
+  /* Cancel closes the wizard without saving. When the account was just made or
+     saved there is nothing left to cancel, and Done ends the wizard. */
+  [data-theme="express"] .account-wizard-cancel {
+    display: block;
+    margin-left: 0.75rem;
+  }
+
+  [data-theme="express"] .account-wizard-card-footer:has(> [data-active="true"]:is([data-wizard-footer-step="email-off"], #add-wizard-footer-step-4, #add-wizard-footer-step-5)) > .account-wizard-cancel,
+  [data-theme="express"] .account-wizard-card-footer:has(> [data-active="true"] [data-account-test-close]:not([hidden])) > .account-wizard-cancel {
+    display: none;
+  }
+}
+
+/* Full-screen compose on small screens has its own top bar instead. */
+@media (max-width: 1023.98px) {
+  [data-theme="express"] .compose-dialog-content[data-slot="dialog-content"] {
+    padding-top: 0;
+    background: var(--background);
+  }
+
+  [data-theme="express"] .compose-dialog-content[data-slot="dialog-content"] > [data-slot="dialog-panel"] > div:first-child:first-child {
+    display: none !important;
+  }
+}
+
+/* Window buttons: small silver caption buttons at the bar's right end. */
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]) {
+  position: absolute;
+  top: calc((var(--xp-caption-strip) - var(--xp-caption-button-height)) / 2);
+  right: 5px;
+  margin: 0;
+}
+
+[data-theme="express"] .compose-dialog-corner {
+  top: 0;
+  right: 5px;
+  height: var(--xp-caption-strip);
+  gap: 2px;
+}
+
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]),
+[data-theme="express"] .compose-dialog-corner button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--xp-caption-button-width);
+  height: var(--xp-caption-button-height);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  opacity: 1;
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]) svg,
+[data-theme="express"] .compose-dialog-corner button svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
+}
+
+/* "Compose inline" keeps its label, so it is a wider caption button. */
+[data-theme="express"] .compose-dialog-corner button[data-compose-inline] {
+  width: auto;
+  gap: 5px;
+  padding: 0 8px;
+  font-size: 14px;
+  line-height: 1;
+}
+
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]):hover,
+[data-theme="express"] .compose-dialog-corner button:hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]):active,
+[data-theme="express"] .compose-dialog-corner button:active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]):focus-visible,
+[data-theme="express"] .compose-dialog-corner button:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+[data-theme="express"] :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="combobox-content"]) {
+  background-color: var(--popover);
+}
+
+/* Tooltips are the classic pale yellow info tips: thin black frame, no arrow. */
+[data-theme="express"] [data-slot="tooltip-content"],
+[data-theme="express"] .mail-card-layout-tooltip {
+  padding: 2px 6px;
+  border: 1px solid var(--xp-frame);
+  border-radius: 0;
+  background: var(--xp-tip);
+  color: var(--xp-tip-foreground);
+  font-size: 0.75rem;
+  box-shadow: 2px 2px 0 rgba(0,0,0,0.25);
+}
+
+/* Windows popups had no pointer arrows. */
+[data-theme="express"] [data-slot="popover-content"] > [data-popover-arrow],
+[data-theme="express"] :is([data-slot="tooltip-content"], .mail-card-layout-tooltip) > [data-tooltip-arrow] {
+  display: none !important;
+}
+
+/* === CONTROLS === */
+
+/* Focus is the dotted rectangle, never Tailwind's ring. A button, link or
+   tab that doesn't place its own rectangle gets one inside its edge; menu
+   items and list options show focus by their highlight instead. */
+[data-theme="express"] :is(:focus, :focus-visible) {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+}
+
+[data-theme="express"] :where(button, a[href], [role="button"], [role="tab"]):where(:not([role="menuitem"], [role="option"], [data-slot="dropdown-menu-item"], .select-item)):focus-visible {
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+/* A line that opens in place, such as a message's recipients, has no edge
+   to stay inside, so its rectangle goes around it. */
+[data-theme="express"] summary:focus-visible {
+  outline: 1px dotted var(--foreground);
+  outline-offset: 0;
+}
+
+[data-theme="express"] .btn-skeuo,
+[data-theme="express"] .account-action-btn,
+[data-theme="express"] button.bg-primary,
+[data-theme="express"] button.bg-secondary,
+[data-theme="express"] button.border.bg-background,
+[data-theme="express"] a.border.bg-background,
+[data-theme="express"] .account-wizard-card-footer button,
+[data-theme="express"] .compose-draft-btn,
+[data-theme="express"] .compose-send-btn {
+  background: var(--xp-face);
+  color: var(--foreground);
+  border: none;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] .btn-skeuo:hover,
+[data-theme="express"] .account-action-btn:hover,
+[data-theme="express"] button.bg-primary:hover,
+[data-theme="express"] button.bg-secondary:hover,
+[data-theme="express"] button.border.bg-background:hover,
+[data-theme="express"] a.border.bg-background:hover,
+[data-theme="express"] .account-wizard-card-footer button:hover,
+[data-theme="express"] .compose-draft-btn:hover,
+[data-theme="express"] .compose-send-btn:hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out);
+}
+
+[data-theme="express"] .btn-skeuo:active,
+[data-theme="express"] .account-action-btn:active,
+[data-theme="express"] button.bg-primary:active,
+[data-theme="express"] button.bg-secondary:active,
+[data-theme="express"] button.border.bg-background:active,
+[data-theme="express"] a.border.bg-background:active,
+[data-theme="express"] .account-wizard-card-footer button:active,
+[data-theme="express"] .compose-draft-btn:active,
+[data-theme="express"] .compose-send-btn:active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+/* A pressed push button keeps its frame where it is and moves only its
+   label, as Windows did. A label's text can't be moved on its own, so while
+   pressed it is drawn as its own shadow, one step down and to the right;
+   pictures move. A menu button stays pressed while its menu is open. */
+[data-theme="express"] :is(
+  .btn-skeuo,
+  .account-action-btn,
+  button.bg-primary,
+  button.bg-secondary,
+  button.border.bg-background,
+  a.border.bg-background,
+  .account-wizard-card-footer button,
+  .compose-draft-btn,
+  .compose-send-btn,
+  .compose-dialog-corner button,
+  [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]),
+  [data-email-translation-button] button,
+  [data-slot="calendar"] button[data-selected-single="true"],
+  [data-mail-advanced-filter-clear],
+  [data-mail-filters-close],
+  .mail-view-scroll-top-button,
+  [data-mail-filter-button],
+  [data-mail-scope-trigger],
+  [data-mail-search-help],
+  #contacts-detail :is(button, a).border,
+  #contacts-detail .contact-header-actions :is(a, button).size-9,
+  .kuldeep-toast-card .kuldeep-toast-dismiss
+):is(:active:not(:disabled), :is([data-mail-filter-button], [data-mail-scope-trigger], [data-mail-search-help])[data-popup-open]) {
+  -webkit-text-fill-color: transparent;
+  text-shadow: var(--xp-press-shift) 0 currentColor;
+}
+
+[data-theme="express"] :is(
+  .btn-skeuo,
+  .account-action-btn,
+  button.bg-primary,
+  button.bg-secondary,
+  button.border.bg-background,
+  a.border.bg-background,
+  .account-wizard-card-footer button,
+  .compose-draft-btn,
+  .compose-send-btn,
+  .compose-dialog-corner button,
+  [data-slot="dialog-content"]:not(.bg-transparent) :is(button[data-slot="dialog-close"], button[data-contact-editor-cancel], button[data-contact-sync-setup-cancel]):has(> svg[data-lucide="x"]),
+  [data-email-translation-button] button,
+  [data-slot="calendar"] button[data-selected-single="true"],
+  [data-mail-advanced-filter-clear],
+  [data-mail-filters-close],
+  .mail-view-scroll-top-button,
+  [data-mail-filter-button],
+  [data-mail-scope-trigger],
+  [data-mail-search-help],
+  #contacts-detail :is(button, a).border,
+  #contacts-detail .contact-header-actions :is(a, button).size-9,
+  .kuldeep-toast-card .kuldeep-toast-dismiss
+):is(:active:not(:disabled), :is([data-mail-filter-button], [data-mail-scope-trigger], [data-mail-search-help])[data-popup-open]) :is(svg, img) {
+  translate: var(--xp-press-shift);
+}
+
+/* The message's Translate control is two buttons in one frame. It looks like
+   the other buttons, and stays latched down while a translation is shown. */
+[data-theme="express"] [data-email-translation-button] {
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] [data-email-translation-button]:hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] [data-email-translation-button]:has(button:active) {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] [data-email-translation-button][data-translated="true"],
+[data-theme="express"] [data-email-translation-button][data-translated="true"]:hover {
+  background: var(--xp-latched);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] [data-email-translation-button] button {
+  color: inherit;
+}
+
+[data-theme="express"] [data-email-translation-button] .email-translation-language-trigger {
+  border-left: 1px solid var(--xp-mid);
+  box-shadow: inset 1px 0 0 var(--xp-light);
+}
+
+/* The default action keeps a heavier frame, like a dialog's default button. */
+[data-theme="express"] button.bg-primary,
+[data-theme="express"] .compose-send-btn {
+  font-weight: 700;
+  outline: 1px solid var(--xp-dark);
+  outline-offset: 0;
+}
+
+/* The chosen day in a date picker's calendar is drawn like a default
+   button, as the old picker's day was: v2 gives it bg-primary only through
+   a data-selected-single variant, which the button.bg-primary rules above
+   don't match. */
+[data-theme="express"] [data-slot="calendar"] button[data-selected-single="true"] {
+  background: var(--xp-face);
+  color: var(--foreground);
+  border: none;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+  font-weight: 700;
+  outline: 1px solid var(--xp-dark);
+  outline-offset: 0;
+}
+
+[data-theme="express"] [data-slot="calendar"] button[data-selected-single="true"]:hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] [data-slot="calendar"] button[data-selected-single="true"]:active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] .btn-skeuo:disabled:hover {
+  box-shadow: var(--xp-bevel-out);
+}
+
+/* A disabled button keeps its face and shows its label greyed and embossed,
+   as Windows drew it, instead of fading out. Pictures go grey and faint
+   with the same light edge. Switches, check boxes and radio buttons draw
+   their own disabled look. */
+[data-theme="express"] :is(button, a, [role="button"]):is(:disabled, [aria-disabled="true"]):not([role="switch"], [role="checkbox"], [role="radio"], [data-slot="checkbox"], [data-slot="radio-group-item"]) {
+  opacity: 1;
+  filter: none;
+  color: var(--xp-mid);
+  text-shadow: 1px 1px 0 var(--xp-light);
+}
+
+/* Notes inside the button, such as "Current folder" in the Move dialog, go
+   grey with it rather than keep their own color. */
+[data-theme="express"] :is(button, a, [role="button"]):is(:disabled, [aria-disabled="true"]):not([role="switch"], [role="checkbox"], [role="radio"], [data-slot="checkbox"], [data-slot="radio-group-item"]) * {
+  color: inherit;
+}
+
+[data-theme="express"] :is(button, a, [role="button"]):is(:disabled, [aria-disabled="true"]):not([role="switch"], [role="checkbox"], [role="radio"], [data-slot="checkbox"], [data-slot="radio-group-item"]) :is(svg, img) {
+  filter: grayscale(1) opacity(0.55) drop-shadow(1px 1px 0 var(--xp-light));
+}
+
+[data-theme="express"] input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [role="switch"]),
+[data-theme="express"] textarea,
+[data-theme="express"] .select-trigger {
+  background-color: var(--card);
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-in);
+}
+
+/* Radio buttons are the classic sunken circle: a white well inside two
+   rings that are dark on the top left and light on the bottom right, with a
+   dark dot when chosen. A round border splits its colors diagonally, which
+   draws each ring's two halves. Each rule covers a native radio and the one
+   the radio component draws, whose hidden input is left alone. */
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"]),
+[data-theme="express"] span[data-slot="radio-group-item"] {
+  width: 12px;
+  height: 12px;
+  border: 1px solid;
+  border-color: var(--xp-mid) var(--xp-light) var(--xp-light) var(--xp-mid);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: none;
+}
+
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"])::after,
+[data-theme="express"] span[data-slot="radio-group-item"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px solid;
+  border-color: var(--xp-dark) var(--xp-face) var(--xp-face) var(--xp-dark);
+  border-radius: 50%;
+}
+
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"]):checked,
+[data-theme="express"] span[data-slot="radio-group-item"][data-checked] {
+  background: var(--card);
+  border-color: var(--xp-mid) var(--xp-light) var(--xp-light) var(--xp-mid);
+}
+
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"])::before,
+[data-theme="express"] span[data-slot="radio-group-item"]::before {
+  z-index: 1;
+  width: 4px;
+  height: 4px;
+  background: transparent;
+}
+
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"]):checked::before,
+[data-theme="express"] span[data-slot="radio-group-item"][data-checked]::before {
+  background: var(--foreground);
+}
+
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"]):disabled,
+[data-theme="express"] span[data-slot="radio-group-item"][data-disabled] {
+  background: var(--xp-face);
+}
+
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"]):disabled:checked::before,
+[data-theme="express"] span[data-slot="radio-group-item"][data-disabled][data-checked]::before {
+  background: var(--xp-mid);
+}
+
+[data-theme="express"] input[type="radio"]:not([aria-hidden="true"]):focus-visible,
+[data-theme="express"] span[data-slot="radio-group-item"]:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-around);
+}
+
+/* Check boxes are the classic sunken square: a white well inside two rings
+   that are dark on the top left and light on the bottom right, and a bold
+   check in the text colour. A partly checked box greys its check on a
+   silver well. The component's own tick and dash icons step aside. Hidden
+   inputs, such as the one behind a switch or a drawn check box, are left
+   alone. Each rule covers a native check box and the drawn one, the drawn
+   one's selector as specific as the native one's, so the same rules win.
+   Switches are drawn the same way. */
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]),
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only),
+[data-theme="express"] span[data-slot="switch"] {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid;
+  border-color: var(--xp-mid) var(--xp-light) var(--xp-light) var(--xp-mid);
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: inset 1px 1px 0 var(--xp-dark), inset -1px -1px 0 var(--xp-face);
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]):is(:checked, :indeterminate),
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only):is([data-checked], [data-indeterminate]),
+[data-theme="express"] span[data-slot="switch"][data-checked] {
+  border-color: var(--xp-mid) var(--xp-light) var(--xp-light) var(--xp-mid);
+  background: var(--card);
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"])::after,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only)::after,
+[data-theme="express"] span[data-slot="switch"]::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 12px;
+  height: 12px;
+  background: var(--foreground);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 5.9 4.9 8.7 10 2.8' fill='none' stroke='%23000' stroke-width='2.1'/%3E%3C/svg%3E") no-repeat 0 0 / 12px 12px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.2 5.9 4.9 8.7 10 2.8' fill='none' stroke='%23000' stroke-width='2.1'/%3E%3C/svg%3E") no-repeat 0 0 / 12px 12px;
+  visibility: hidden;
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]):is(:checked, :indeterminate)::after,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only):is([data-checked], [data-indeterminate])::after,
+[data-theme="express"] span[data-slot="switch"][data-checked]::after {
+  visibility: visible;
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]):indeterminate,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only)[data-indeterminate] {
+  background: var(--xp-face);
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]):indeterminate::after,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only)[data-indeterminate]::after {
+  background: color-mix(in srgb, var(--foreground) 50%, transparent);
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]):disabled,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only)[data-disabled],
+[data-theme="express"] span[data-slot="switch"][data-disabled] {
+  opacity: 1;
+  background: var(--xp-face);
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]):disabled::after,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only)[data-disabled]::after,
+[data-theme="express"] span[data-slot="switch"][data-disabled]::after {
+  background: var(--xp-mid);
+}
+
+[data-theme="express"] input[type="checkbox"]:not(.hidden, .sr-only, [role="switch"], [aria-hidden="true"]):focus-visible,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only):focus-visible,
+[data-theme="express"] span[data-slot="switch"]:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-around);
+}
+
+[data-theme="express"] input[type="checkbox"].peer:not(.hidden, .sr-only) ~ div.pointer-events-none,
+[data-theme="express"] span[data-slot="checkbox"]:not(.hidden, .sr-only) > [data-slot="checkbox-indicator"] {
+  display: none;
+}
+
+/* A file picker is a sunken field with a raised button, like the other
+   inputs and buttons. */
+[data-theme="express"] input[type="file"] {
+  background-color: var(--card);
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] input[type="file"]::file-selector-button {
+  background: var(--xp-face);
+  color: var(--foreground);
+  border: none;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] input[type="file"]::file-selector-button:hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] input[type="file"]::file-selector-button:active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="color"], [role="switch"]):focus-visible,
+[data-theme="express"] textarea:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  box-shadow: var(--xp-bevel-in);
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+[data-theme="express"] .compose-field-input,
+[data-theme="express"] .compose-subject-input,
+[data-theme="express"] .compose-body-input,
+[data-theme="express"] .compose-rich-editor,
+[data-theme="express"] [contenteditable="true"],
+[data-theme="express"] [contenteditable="plaintext-only"] {
+  box-shadow: none;
+}
+
+[data-theme="express"] .compose-body {
+  background: var(--paper);
+}
+
+/* The message body is a white sunken field, like the other inputs. */
+[data-theme="express"] div:has(> [data-compose-editor]) {
+  border-color: transparent;
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] .compose-toolbar,
+[data-theme="express"] .compose-footer {
+  background: var(--xp-face);
+  border-color: var(--xp-mid);
+}
+
+[data-theme="express"] .compose-tool-btn {
+  border-radius: 0;
+}
+
+[data-theme="express"] .compose-tool-btn:hover {
+  background: transparent;
+  box-shadow: var(--xp-edge-out);
+}
+
+[data-theme="express"] .compose-seal {
+  border-radius: 0;
+  background: var(--xp-title);
+  box-shadow: none;
+}
+
+/* Windows had no on/off switch: a switch is drawn as a check box (see the
+   check box rules), so its sliding thumb is not shown. It is still a
+   switch to the keyboard and to screen readers. */
+[data-theme="express"] [data-slot="switch-thumb"] {
+  display: none;
+}
+
+/* === DROPDOWNS === */
+
+/* Closed: a white sunken field with a silver arrow button on the right. */
+[data-theme="express"] button.select-trigger.select-trigger.border,
+[data-theme="express"] button.select-trigger.select-trigger.border:hover,
+[data-theme="express"] button.select-trigger.select-trigger.border:active {
+  position: relative;
+  padding-right: 1.5rem;
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 400;
+  outline: none;
+  box-shadow: var(--xp-bevel-in);
+  transform: none;
+}
+
+/* Menu buttons dressed as a select (like Autosave conditions) carry a bare
+   chevron icon: it becomes the same arrow button, the triangle drawn on top. */
+[data-theme="express"] button.select-trigger:has(> svg[data-lucide="chevron-down"]) > svg[data-lucide="chevron-down"] {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  width: 1.125rem;
+  height: calc(100% - 4px);
+  background: var(--xp-face);
+  box-shadow: var(--xp-bevel-out);
+}
+
+[data-theme="express"] button.select-trigger:has(> svg[data-lucide="chevron-down"]) > svg[data-lucide="chevron-down"] > * {
+  visibility: hidden;
+}
+
+[data-theme="express"] button.select-trigger:has(> svg[data-lucide="chevron-down"])::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(2px + 0.5625rem - 4px);
+  margin-top: -2px;
+  border-top: 4px solid var(--foreground);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  pointer-events: none;
+}
+
+[data-theme="express"] button.select-trigger[data-popup-open]:has(> svg[data-lucide="chevron-down"]) > svg[data-lucide="chevron-down"],
+[data-theme="express"] button.select-trigger:has(> svg[data-lucide="chevron-down"]):active > svg[data-lucide="chevron-down"] {
+  box-shadow: inset 1px 1px 0 var(--xp-mid), inset -1px -1px 0 var(--xp-mid);
+}
+
+[data-theme="express"] button.select-trigger[data-popup-open]:has(> svg[data-lucide="chevron-down"])::after,
+[data-theme="express"] button.select-trigger:has(> svg[data-lucide="chevron-down"]):active::after {
+  translate: var(--xp-press-shift);
+}
+
+[data-theme="express"] button.select-trigger:has(> svg[data-lucide="chevron-down"]):disabled::after {
+  border-top-color: var(--xp-mid);
+}
+
+/* A multiple choice is a chips field: the same sunken field and arrow
+   button, with the filter as plain text among the chips. */
+[data-theme="express"] [data-slot="combobox-chips"] {
+  position: relative;
+  padding-right: 1.5rem;
+  background: var(--card);
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] [data-slot="combobox-chips"] > [data-slot="combobox-chip-input"],
+[data-theme="express"] [data-slot="combobox-chips"] > [data-slot="combobox-chip-input"]:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+/* The Settings search is one sunken field too, with its icon, the text and
+   the key or clear button inside. */
+[data-theme="express"] [data-settings-search-root] [data-slot="input-group"] {
+  background: var(--card);
+  border-color: transparent;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] [data-settings-search-root] [data-slot="input-group"]:focus-within {
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+[data-theme="express"] [data-slot="input-group"] [data-settings-search-input],
+[data-theme="express"] [data-slot="input-group"] [data-settings-search-input]:focus-visible {
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+}
+
+[data-theme="express"] [data-slot="combobox-chips"] > svg[data-lucide="chevron-down"] {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  bottom: 2px;
+  width: 1.125rem;
+  height: calc(100% - 4px);
+  margin: 0;
+  background: var(--xp-face);
+  box-shadow: var(--xp-bevel-out);
+}
+
+[data-theme="express"] [data-slot="combobox-chips"] > svg[data-lucide="chevron-down"] > * {
+  visibility: hidden;
+}
+
+[data-theme="express"] [data-slot="combobox-chips"]:has(> svg[data-lucide="chevron-down"])::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: calc(2px + 0.5625rem - 4px);
+  margin-top: -2px;
+  border-top: 4px solid var(--foreground);
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  pointer-events: none;
+}
+
+[data-theme="express"] [data-slot="combobox-chips"]:has(> [aria-expanded="true"]) > svg[data-lucide="chevron-down"] {
+  box-shadow: inset 1px 1px 0 var(--xp-mid), inset -1px -1px 0 var(--xp-mid);
+}
+
+[data-theme="express"] [data-slot="combobox-chips"]:has(> [aria-expanded="true"])::after {
+  translate: var(--xp-press-shift);
+}
+
+/* Focused, the chosen value is highlighted like selected text. */
+[data-theme="express"] .select-trigger:focus-visible .select-value {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-around);
+}
+
+/* Open: a white list in a plain black frame. */
+[data-theme="express"] [data-slot="select-content"].select-content,
+[data-theme="express"] [data-slot="combobox-content"].select-content {
+  padding: 0;
+  border: 1px solid var(--xp-frame);
+  background: var(--card);
+  box-shadow: none;
+}
+
+/* On phones a list opens in the phone sheet, which is then the white list. */
+[data-theme="express"] [data-slot="drawer-popup"]:has([data-phone-sheet-body] > :is([data-slot="select-content"], [data-slot="combobox-content"])) {
+  --drawer-bleed-background: var(--card);
+  background: var(--card);
+}
+
+[data-theme="express"] .select-content > .sticky {
+  background: var(--card);
+}
+
+/* The highlight follows the mouse; the chosen item only keeps it while the
+   pointer is elsewhere. */
+[data-theme="express"] .select-item,
+[data-theme="express"] [data-slot="dropdown-menu-item"] {
+  border-radius: 0;
+  font-weight: 400;
+  transition: none;
+}
+
+[data-theme="express"] .select-item:hover,
+[data-theme="express"] .select-item:focus-visible,
+[data-theme="express"] .select-item[data-highlighted],
+[data-theme="express"] .select-item[data-selected],
+[data-theme="express"] [data-slot="dropdown-menu-item"]:hover,
+[data-theme="express"] [data-slot="dropdown-menu-item"]:focus-visible {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+[data-theme="express"] .select-content:hover .select-item[data-selected]:not(:hover, [data-highlighted]) {
+  background: transparent;
+  color: var(--popover-foreground);
+}
+
+/* An item's second line, such as what it means, is gray; on the highlight it
+   takes the item's color, or it couldn't be read. */
+[data-theme="express"] .select-item:is(:hover, :focus-visible, [data-highlighted], [data-selected]) .text-muted-foreground {
+  color: inherit;
+}
+
+[data-theme="express"] .select-content:hover .select-item[data-selected]:not(:hover, [data-highlighted]) .text-muted-foreground {
+  color: var(--muted-foreground);
+}
+
+[data-theme="express"] .select-item .select-check {
+  display: none;
+}
+
+/* Menus: a silver raised panel; the item under the pointer turns navy with
+   white text, and groups are split by an etched line. */
+[data-theme="express"] :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"]):is(:has([data-slot="dropdown-menu-item"]), :has([data-mail-account-sync-button]), :has([data-contact-account-sync-button]), :has([data-calendar-account-sync-button])) {
+  padding: 3px;
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out), 2px 2px 0 rgba(0,0,0,0.25);
+}
+
+/* On phones a menu opens in the phone sheet, which is then the panel. */
+[data-theme="express"] [data-slot="drawer-popup"]:has([data-phone-sheet-body] > * :is([data-slot="dropdown-menu-item"], [data-mail-account-sync-button], [data-contact-account-sync-button], [data-calendar-account-sync-button])) {
+  --drawer-bleed-background: var(--xp-face);
+  background: var(--xp-face);
+}
+
+[data-theme="express"] [data-slot="dropdown-menu-item"],
+[data-theme="express"] :is([data-mail-account-sync-button], [data-contact-account-sync-button], [data-calendar-account-sync-button]) {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+  transition: none;
+}
+
+[data-theme="express"] :is([data-mail-account-sync-button], [data-contact-account-sync-button], [data-calendar-account-sync-button]):is(:hover, :focus-visible) {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+/* Inside a highlighted item, dimmed and coloured text turns white too. */
+[data-theme="express"] :is([data-slot="dropdown-menu-item"], [data-mail-account-sync-button], [data-contact-account-sync-button], [data-calendar-account-sync-button]):is(:hover, :focus-visible) * {
+  color: inherit;
+}
+
+[data-theme="express"] :is([data-slot="popover-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="select-content"], [data-slot="combobox-content"]) [role="separator"] {
+  height: 0;
+  margin: 3px 1px;
+  border-top: 1px solid var(--xp-mid);
+  border-bottom: 1px solid var(--xp-light);
+  background: none;
+}
+
+/* === FILTERS WINDOW === */
+
+/* A silver window like the dialogs. */
+[data-theme="express"] [data-slot="popover-content"].mail-filters-sheet {
+  background: var(--background);
+}
+
+[data-theme="express"] .mail-filters-sheet-body .border-b,
+[data-theme="express"] .mail-filters-sheet-body .border-t {
+  border-color: var(--xp-mid);
+}
+
+/* Categories: a white sunken list; the open one is highlighted navy. */
+[data-theme="express"] .mail-filters-sheet nav[data-mail-filter-categories] {
+  gap: 0;
+  padding: 2px;
+  border: none;
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] [data-mail-filter-panel-button] {
+  border-radius: 0;
+  color: var(--foreground);
+  font-weight: 400;
+  transition: none;
+}
+
+[data-theme="express"] [data-mail-filter-panel-button]:hover {
+  background: transparent;
+  color: var(--foreground);
+}
+
+[data-theme="express"] [data-mail-filter-panel-button][data-active="true"] {
+  --tw-ring-shadow: 0 0 #0000;
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+  box-shadow: none;
+}
+
+[data-theme="express"] [data-mail-filter-panel-button]:focus-visible {
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-item);
+}
+
+/* The open category's fields sit in an etched group box. */
+[data-theme="express"] [data-mail-filter-panel-box] {
+  border: 1px solid var(--xp-mid);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 1px 1px 0 var(--xp-light), 1px 1px 0 var(--xp-light);
+}
+
+/* Date fields are white sunken fields like the other inputs. */
+[data-theme="express"] .mail-filters-sheet button.border-input {
+  border-color: transparent;
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--xp-bevel-in);
+}
+
+/* Read status, Attachments and the like are toolbar toggle buttons. */
+[data-theme="express"] .mail-filter-tristate {
+  gap: 2px;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-theme="express"] .mail-filter-tristate-indicator {
+  display: none;
+}
+
+[data-theme="express"] .mail-filter-tristate [data-mail-tristate-option] {
+  height: 1.5rem;
+  border-radius: 0;
+  color: var(--foreground);
+  transition: none;
+}
+
+[data-theme="express"] .mail-filter-tristate [data-mail-tristate-option]:hover {
+  box-shadow: var(--xp-edge-out);
+}
+
+[data-theme="express"] .mail-filter-tristate [data-mail-tristate-option][aria-pressed="true"],
+[data-theme="express"] .mail-filter-tristate [data-mail-tristate-option]:active {
+  padding: 1px 5px 0 7px;
+  background: var(--xp-latched);
+  box-shadow: var(--xp-edge-in);
+}
+
+/* Clear all and Cancel are ordinary buttons. */
+[data-theme="express"] :is([data-mail-advanced-filter-clear], [data-mail-filters-close]) {
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] :is([data-mail-advanced-filter-clear], [data-mail-filters-close]):hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] :is([data-mail-advanced-filter-clear], [data-mail-filters-close]):active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+/* The reader's back-to-the-top button is a raised face like the other
+   buttons, with the Tango arrow. */
+[data-theme="express"] .mail-view-scroll-top-button {
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out);
+  transition: opacity 150ms ease-out, transform 150ms ease-out;
+}
+
+[data-theme="express"] .mail-view-scroll-top-button:hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] .mail-view-scroll-top-button:active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] .mail-view-scroll-top-button svg[data-lucide="arrow-up"] {
+  --xp-icon: image-set(url("/assets/icons/express/go-up-16.png") 1x, url("/assets/icons/express/go-up-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* === ICONS === */
+
+/* Common icons are swapped for Tango Desktop Project pictures (public domain,
+   see assets/icons/express/README.md): the line drawing is hidden and the
+   picture shown in its place. Icons without a match keep the line drawing. */
+[data-theme="express"] :is(.mail-flag-mark, [data-mail-table-cell="flagColor"]) > svg[data-lucide="flag"] {
+  background-color: currentColor;
+  mask: url("/assets/icons/express/flag.svg") center / contain no-repeat;
+}
+
+[data-theme="express"] :is(.mail-flag-mark, [data-mail-table-cell="flagColor"]) > svg[data-lucide="flag"] > * {
+  display: none;
+}
+
+[data-theme="express"] .mail-flag-mark > svg[data-lucide="flag"] {
+  background-color: var(--mail-flag-color);
+}
+
+[data-theme="express"] svg[data-lucide="arrow-left"] {
+  --xp-icon: image-set(url("/assets/icons/express/go-previous-16.png") 1x, url("/assets/icons/express/go-previous-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="arrow-right"] {
+  --xp-icon: image-set(url("/assets/icons/express/go-next-16.png") 1x, url("/assets/icons/express/go-next-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="upload"] {
+  --xp-icon: image-set(url("/assets/icons/express/go-up-16.png") 1x, url("/assets/icons/express/go-up-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="triangle-alert"] {
+  --xp-icon: image-set(url("/assets/icons/express/dialog-warning-16.png") 1x, url("/assets/icons/express/dialog-warning-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="info"],
+[data-theme="express"] svg[data-lucide="badge-info"] {
+  --xp-icon: image-set(url("/assets/icons/express/dialog-information-16.png") 1x, url("/assets/icons/express/dialog-information-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="circle-alert"],
+[data-theme="express"] svg[data-lucide="circle-x"] {
+  --xp-icon: image-set(url("/assets/icons/express/dialog-error-16.png") 1x, url("/assets/icons/express/dialog-error-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="image"] {
+  --xp-icon: image-set(url("/assets/icons/express/image-x-generic-16.png") 1x, url("/assets/icons/express/image-x-generic-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="image-off"] {
+  --xp-icon: image-set(url("/assets/icons/express/image-off-16.png") 1x, url("/assets/icons/express/image-off-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="calendar-plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/appointment-new-16.png") 1x, url("/assets/icons/express/appointment-new-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="rotate-ccw"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-undo-16.png") 1x, url("/assets/icons/express/edit-undo-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="bold"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-text-bold-16.png") 1x, url("/assets/icons/express/format-text-bold-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="italic"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-text-italic-16.png") 1x, url("/assets/icons/express/format-text-italic-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="underline"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-text-underline-16.png") 1x, url("/assets/icons/express/format-text-underline-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="strikethrough"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-text-strikethrough-16.png") 1x, url("/assets/icons/express/format-text-strikethrough-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="text-align-start"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-justify-left-16.png") 1x, url("/assets/icons/express/format-justify-left-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="circle-question-mark"] {
+  --xp-icon: image-set(url("/assets/icons/express/help-browser-16.png") 1x, url("/assets/icons/express/help-browser-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="globe"] {
+  --xp-icon: image-set(url("/assets/icons/express/internet-web-browser-16.png") 1x, url("/assets/icons/express/internet-web-browser-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="palette"] {
+  --xp-icon: image-set(url("/assets/icons/express/preferences-desktop-theme-16.png") 1x, url("/assets/icons/express/preferences-desktop-theme-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="languages"] {
+  --xp-icon: image-set(url("/assets/icons/express/preferences-desktop-locale-16.png") 1x, url("/assets/icons/express/preferences-desktop-locale-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="messages-square"] {
+  --xp-icon: image-set(url("/assets/icons/express/internet-group-chat-16.png") 1x, url("/assets/icons/express/internet-group-chat-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="file-text"],
+[data-theme="express"] svg[data-lucide="file-code"] {
+  --xp-icon: image-set(url("/assets/icons/express/text-x-generic-16.png") 1x, url("/assets/icons/express/text-x-generic-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="user-plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/contact-new-16.png") 1x, url("/assets/icons/express/contact-new-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="users"] {
+  --xp-icon: image-set(url("/assets/icons/express/system-users-16.png") 1x, url("/assets/icons/express/system-users-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="save"] {
+  --xp-icon: image-set(url("/assets/icons/express/document-save-16.png") 1x, url("/assets/icons/express/document-save-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="pencil"] {
+  --xp-icon: image-set(url("/assets/icons/express/accessories-text-editor-16.png") 1x, url("/assets/icons/express/accessories-text-editor-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* A picture can't spin like a line icon: the busy refresh icon pulses instead. */
+@keyframes xp-busy-pulse {
+  50% { opacity: 0.45; }
+}
+
+[data-theme="express"] svg[data-lucide="refresh-cw"].animate-spin {
+  animation: xp-busy-pulse 1.2s ease-in-out infinite;
+}
+
+/* Tango has no star or tag; these are drawn for this theme in its style. */
+[data-theme="express"] svg[data-lucide="star"] {
+  --xp-icon: url("/assets/icons/express/star.svg");
+  --xp-icon-paths: hidden;
+}
+
+/* Tango's envelope is drawn open; a closed one is drawn to pair with it.
+   The All folder's stack of envelopes uses it too. */
+[data-theme="express"] svg[data-lucide="mail"],
+[data-theme="express"] svg[data-lucide="mails"] {
+  --xp-icon: url("/assets/icons/express/mail.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="braces"] {
+  --xp-icon: url("/assets/icons/express/braces.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="tag"] {
+  --xp-icon: url("/assets/icons/express/tag.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="tags"] {
+  --xp-icon: url("/assets/icons/express/tags.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="user"],
+[data-theme="express"] svg[data-lucide="user-round"] {
+  --xp-icon: url("/assets/icons/express/user.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="map-pin"] {
+  --xp-icon: url("/assets/icons/express/map-pin.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="clock"],
+[data-theme="express"] svg[data-lucide="clock-3"] {
+  --xp-icon: url("/assets/icons/express/clock.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="phone"] {
+  --xp-icon: url("/assets/icons/express/phone.svg");
+  --xp-icon-paths: hidden;
+}
+
+/* An unstarred message's star is a faded grey one. */
+[data-theme="express"] svg[data-lucide="star"]:is(.text-muted-foreground\/30, .text-ink\/30) {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+[data-theme="express"] svg[data-lucide="inbox"],
+[data-theme="express"] svg[data-lucide="mail-open"],
+[data-theme="express"] svg[data-lucide="mailbox"] {
+  --xp-icon: image-set(url("/assets/icons/express/internet-mail-16.png") 1x, url("/assets/icons/express/internet-mail-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="forward"],
+[data-theme="express"] svg[data-lucide="send"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-forward-16.png") 1x, url("/assets/icons/express/mail-forward-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="reply"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-reply-sender-16.png") 1x, url("/assets/icons/express/mail-reply-sender-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="reply-all"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-reply-all-16.png") 1x, url("/assets/icons/express/mail-reply-all-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="pen"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-message-new-16.png") 1x, url("/assets/icons/express/mail-message-new-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="shield-alert"],
+[data-theme="express"] :is([data-folder-role], [data-folder-appearance-icon]) svg[data-lucide="circle-alert"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-mark-junk-16.png") 1x, url("/assets/icons/express/mail-mark-junk-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="shield-check"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-mark-not-junk-16.png") 1x, url("/assets/icons/express/mail-mark-not-junk-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="paperclip"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-attachment-16.png") 1x, url("/assets/icons/express/mail-attachment-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="refresh-cw"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-send-receive-16.png") 1x, url("/assets/icons/express/mail-send-receive-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="trash-2"],
+[data-theme="express"] svg[data-lucide="trash"],
+[data-theme="express"] svg[data-lucide="folder-x"] {
+  --xp-icon: image-set(url("/assets/icons/express/user-trash-16.png") 1x, url("/assets/icons/express/user-trash-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="file"] {
+  --xp-icon: image-set(url("/assets/icons/express/accessories-text-editor-16.png") 1x, url("/assets/icons/express/accessories-text-editor-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="archive"] {
+  --xp-icon: image-set(url("/assets/icons/express/package-16.png") 1x, url("/assets/icons/express/package-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="folder"],
+[data-theme="express"] svg[data-lucide="folders"],
+[data-theme="express"] svg[data-lucide="folder-input"] {
+  --xp-icon: image-set(url("/assets/icons/express/folder-16.png") 1x, url("/assets/icons/express/folder-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="folder-cog"] {
+  --xp-icon: image-set(url("/assets/icons/express/folder-cog-16.png") 1x, url("/assets/icons/express/folder-cog-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="folder-plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/folder-new-16.png") 1x, url("/assets/icons/express/folder-new-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="folder-pen"] {
+  --xp-icon: image-set(url("/assets/icons/express/folder-pen-16.png") 1x, url("/assets/icons/express/folder-pen-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="folder-output"] {
+  --xp-icon: image-set(url("/assets/icons/express/folder-output-16.png") 1x, url("/assets/icons/express/folder-output-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="copy-plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-copy-16.png") 1x, url("/assets/icons/express/edit-copy-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="calendar-days"],
+[data-theme="express"] svg[data-lucide="calendar"] {
+  --xp-icon: image-set(url("/assets/icons/express/x-office-calendar-16.png") 1x, url("/assets/icons/express/x-office-calendar-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="calendar-clock"] {
+  --xp-icon: image-set(url("/assets/icons/express/appointment-16.png") 1x, url("/assets/icons/express/appointment-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="book-user"] {
+  --xp-icon: image-set(url("/assets/icons/express/x-office-address-book-16.png") 1x, url("/assets/icons/express/x-office-address-book-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="settings"] {
+  --xp-icon: image-set(url("/assets/icons/express/preferences-system-16.png") 1x, url("/assets/icons/express/preferences-system-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="search"] {
+  --xp-icon: image-set(url("/assets/icons/express/system-search-16.png") 1x, url("/assets/icons/express/system-search-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="external-link"] {
+  --xp-icon: image-set(url("/assets/icons/express/internet-web-browser-16.png") 1x, url("/assets/icons/express/internet-web-browser-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="printer"] {
+  --xp-icon: image-set(url("/assets/icons/express/document-print-16.png") 1x, url("/assets/icons/express/document-print-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="log-out"] {
+  --xp-icon: image-set(url("/assets/icons/express/system-log-out-16.png") 1x, url("/assets/icons/express/system-log-out-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="download"] {
+  --xp-icon: image-set(url("/assets/icons/express/document-save-16.png") 1x, url("/assets/icons/express/document-save-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="clipboard-list"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-paste-16.png") 1x, url("/assets/icons/express/edit-paste-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* Settings categories whose icons mean something else elsewhere. */
+[data-theme="express"] [data-settings-sidebar-value="accounts"] svg[data-lucide],
+[data-theme="express"] [data-admin-policy-section="accounts"] svg[data-lucide] {
+  --xp-icon: image-set(url("/assets/icons/express/system-users-16.png") 1x, url("/assets/icons/express/system-users-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] [data-settings-sidebar-value="security"] svg[data-lucide],
+[data-theme="express"] [data-admin-policy-section="security"] svg[data-lucide] {
+  --xp-icon: image-set(url("/assets/icons/express/system-lock-screen-16.png") 1x, url("/assets/icons/express/system-lock-screen-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] [data-settings-sidebar-value="advanced"] svg[data-lucide] {
+  --xp-icon: image-set(url("/assets/icons/express/applications-system-16.png") 1x, url("/assets/icons/express/applications-system-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* Contacts sidebar: all contacts and the ones kept on this computer. */
+[data-theme="express"] [data-contact-sidebar-target=""] svg[data-lucide] {
+  --xp-icon: image-set(url("/assets/icons/express/system-users-16.png") 1x, url("/assets/icons/express/system-users-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] [data-contact-sidebar-target="stored_in:local"] svg[data-lucide] {
+  --xp-icon: image-set(url("/assets/icons/express/computer-16.png") 1x, url("/assets/icons/express/computer-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="wifi"],
+[data-theme="express"] svg[data-lucide="plug-zap"] {
+  --xp-icon: image-set(url("/assets/icons/express/network-transmit-receive-16.png") 1x, url("/assets/icons/express/network-transmit-receive-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="activity"] {
+  --xp-icon: image-set(url("/assets/icons/express/utilities-system-monitor-16.png") 1x, url("/assets/icons/express/utilities-system-monitor-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="video"] {
+  --xp-icon: image-set(url("/assets/icons/express/camera-video-16.png") 1x, url("/assets/icons/express/camera-video-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="lock"],
+[data-theme="express"] svg[data-lucide="lock-keyhole"] {
+  --xp-icon: image-set(url("/assets/icons/express/emblem-readonly-16.png") 1x, url("/assets/icons/express/emblem-readonly-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="id-card"] {
+  --xp-icon: image-set(url("/assets/icons/express/x-office-address-book-16.png") 1x, url("/assets/icons/express/x-office-address-book-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="route"],
+[data-theme="express"] svg[data-lucide="cloud-sync"] {
+  --xp-icon: image-set(url("/assets/icons/express/view-refresh-16.png") 1x, url("/assets/icons/express/view-refresh-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* A contact's Kuldeep Sync icon in the list: Tango's blue arrows turned green
+   when it is on, grey when off, as the other themes colour it. */
+[data-theme="express"] [data-contact-sync-on="true"] svg[data-lucide="route"] {
+  filter: hue-rotate(-95deg);
+}
+
+[data-theme="express"] [data-contact-sync-on="false"] svg[data-lucide="route"] {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+/* Keep mail on this server: saving to disk. */
+[data-theme="express"] svg[data-lucide="hard-drive-download"] {
+  --xp-icon: image-set(url("/assets/icons/express/document-save-16.png") 1x, url("/assets/icons/express/document-save-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="cloud-upload"] {
+  --xp-icon: image-set(url("/assets/icons/express/go-up-16.png") 1x, url("/assets/icons/express/go-up-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="image-plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/image-x-generic-16.png") 1x, url("/assets/icons/express/image-x-generic-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="lightbulb"] {
+  --xp-icon: image-set(url("/assets/icons/express/dialog-information-16.png") 1x, url("/assets/icons/express/dialog-information-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="mail-search"] {
+  --xp-icon: image-set(url("/assets/icons/express/system-search-16.png") 1x, url("/assets/icons/express/system-search-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/list-add-16.png") 1x, url("/assets/icons/express/list-add-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* The mail list's view switch is drawn for Kuldeep as a pair: Tango has no
+   list of cards, and its spreadsheet carries a chart. */
+/* The calendar sidebar's "show only this calendar" and "show all" buttons. */
+[data-theme="express"] svg[data-lucide="focus"] {
+  --xp-icon: url("/assets/icons/express/focus.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="eye"] {
+  --xp-icon: url("/assets/icons/express/eye.svg");
+  --xp-icon-paths: hidden;
+}
+
+/* A folder's or a Gmail label's "Hide from sidebar" and the mark on a
+   hidden one in the Folders dialog. */
+[data-theme="express"] svg[data-lucide="eye-off"] {
+  --xp-icon: url("/assets/icons/express/eye-off.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="layout-list"] {
+  --xp-icon: url("/assets/icons/express/cards.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="table-2"] {
+  --xp-icon: url("/assets/icons/express/table.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="chart-pie"] {
+  --xp-icon: url("/assets/icons/express/chart-pie.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="layout-template"] {
+  --xp-icon: image-set(url("/assets/icons/express/preferences-desktop-16.png") 1x, url("/assets/icons/express/preferences-desktop-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* Editing, formatting, view and system actions with a Tango match. */
+[data-theme="express"] svg[data-lucide="undo-2"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-undo-16.png") 1x, url("/assets/icons/express/edit-undo-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="redo-2"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-redo-16.png") 1x, url("/assets/icons/express/edit-redo-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="remove-formatting"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-clear-16.png") 1x, url("/assets/icons/express/edit-clear-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="list-indent-increase"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-indent-more-16.png") 1x, url("/assets/icons/express/format-indent-more-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="list-indent-decrease"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-indent-less-16.png") 1x, url("/assets/icons/express/format-indent-less-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="text-align-center"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-justify-center-16.png") 1x, url("/assets/icons/express/format-justify-center-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="text-align-end"] {
+  --xp-icon: image-set(url("/assets/icons/express/format-justify-right-16.png") 1x, url("/assets/icons/express/format-justify-right-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="copy"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-copy-16.png") 1x, url("/assets/icons/express/edit-copy-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="clipboard"] {
+  --xp-icon: image-set(url("/assets/icons/express/edit-paste-16.png") 1x, url("/assets/icons/express/edit-paste-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="sun"] {
+  --xp-icon: image-set(url("/assets/icons/express/weather-clear-16.png") 1x, url("/assets/icons/express/weather-clear-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="moon"] {
+  --xp-icon: image-set(url("/assets/icons/express/weather-clear-night-16.png") 1x, url("/assets/icons/express/weather-clear-night-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="server"] {
+  --xp-icon: image-set(url("/assets/icons/express/network-server-16.png") 1x, url("/assets/icons/express/network-server-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="monitor"] {
+  --xp-icon: image-set(url("/assets/icons/express/video-display-16.png") 1x, url("/assets/icons/express/video-display-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="network"] {
+  --xp-icon: image-set(url("/assets/icons/express/network-workgroup-16.png") 1x, url("/assets/icons/express/network-workgroup-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="play"] {
+  --xp-icon: image-set(url("/assets/icons/express/media-playback-start-16.png") 1x, url("/assets/icons/express/media-playback-start-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+/* Tango's pause isn't in the folder; this one is drawn to pair with its play. */
+[data-theme="express"] svg[data-lucide="pause"] {
+  --xp-icon: url("/assets/icons/express/pause.svg");
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="maximize-2"] {
+  --xp-icon: image-set(url("/assets/icons/express/view-fullscreen-16.png") 1x, url("/assets/icons/express/view-fullscreen-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="wrench"] {
+  --xp-icon: image-set(url("/assets/icons/express/applications-system-16.png") 1x, url("/assets/icons/express/applications-system-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="type"] {
+  --xp-icon: image-set(url("/assets/icons/express/preferences-desktop-font-16.png") 1x, url("/assets/icons/express/preferences-desktop-font-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="folder-search"] {
+  --xp-icon: image-set(url("/assets/icons/express/folder-saved-search-16.png") 1x, url("/assets/icons/express/folder-saved-search-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="users-round"] {
+  --xp-icon: image-set(url("/assets/icons/express/system-users-16.png") 1x, url("/assets/icons/express/system-users-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="mail-plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/mail-message-new-16.png") 1x, url("/assets/icons/express/mail-message-new-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="life-buoy"] {
+  --xp-icon: image-set(url("/assets/icons/express/help-browser-16.png") 1x, url("/assets/icons/express/help-browser-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="ban"] {
+  --xp-icon: image-set(url("/assets/icons/express/process-stop-16.png") 1x, url("/assets/icons/express/process-stop-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="circle-minus"] {
+  --xp-icon: image-set(url("/assets/icons/express/list-remove-16.png") 1x, url("/assets/icons/express/list-remove-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="table"] {
+  --xp-icon: image-set(url("/assets/icons/express/x-office-spreadsheet-16.png") 1x, url("/assets/icons/express/x-office-spreadsheet-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="bookmark"] {
+  --xp-icon: image-set(url("/assets/icons/express/bookmark-new-16.png") 1x, url("/assets/icons/express/bookmark-new-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="bookmark-plus"] {
+  --xp-icon: image-set(url("/assets/icons/express/bookmark-new-16.png") 1x, url("/assets/icons/express/bookmark-new-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide="arrow-down"] {
+  --xp-icon: image-set(url("/assets/icons/express/go-down-16.png") 1x, url("/assets/icons/express/go-down-32.png") 2x);
+  --xp-icon-paths: hidden;
+}
+
+[data-theme="express"] svg[data-lucide] {
+  background: var(--xp-icon, none) center / contain no-repeat;
+}
+
+[data-theme="express"] svg[data-lucide] > * {
+  visibility: var(--xp-icon-paths, visible);
+}
+
+/* Small marks are plain black glyphs, as Windows drew its arrows, check
+   marks, minus and close signs from a symbol font rather than pictures:
+   the line drawing is hidden and the glyph painted in the text color, at
+   its own pixel size whatever the icon's box. Filters is a funnel. The
+   arrow inside a select or a chips field is drawn by its own rules. */
+[data-theme="express"] svg:is([data-lucide="sliders-horizontal"], [data-lucide="chevron-right"], [data-lucide="chevron-left"], [data-lucide="chevron-up"], [data-lucide="chevron-down"], [data-lucide="chevrons-up-down"], [data-lucide="chevrons-down"], [data-lucide="check"], [data-lucide="check-check"], [data-lucide="minus"], [data-lucide="x"], [data-lucide="ellipsis"], [data-lucide="ellipsis-vertical"], [data-lucide="menu"], [data-lucide="grip-vertical"]):where(:not(button.select-trigger > svg, [data-slot="combobox-chips"] > svg)) {
+  --xp-icon-paths: hidden;
+  background: currentColor;
+  mask: var(--xp-glyph) center / 16px 16px no-repeat;
+}
+
+[data-theme="express"] svg[data-lucide="sliders-horizontal"] {
+  --xp-glyph: url("/assets/icons/express/glyph-filter.svg");
+}
+
+[data-theme="express"] svg[data-lucide="chevron-right"] {
+  --xp-glyph: url("/assets/icons/express/glyph-right.svg");
+}
+
+[data-theme="express"] svg[data-lucide="chevron-left"] {
+  --xp-glyph: url("/assets/icons/express/glyph-left.svg");
+}
+
+[data-theme="express"] svg[data-lucide="chevron-up"] {
+  --xp-glyph: url("/assets/icons/express/glyph-up.svg");
+}
+
+[data-theme="express"] svg[data-lucide="chevron-down"] {
+  --xp-glyph: url("/assets/icons/express/glyph-down.svg");
+}
+
+[data-theme="express"] svg[data-lucide="chevrons-up-down"] {
+  --xp-glyph: url("/assets/icons/express/glyph-up-down.svg");
+}
+
+[data-theme="express"] svg[data-lucide="chevrons-down"] {
+  --xp-glyph: url("/assets/icons/express/glyph-down-double.svg");
+}
+
+[data-theme="express"] svg[data-lucide="check"] {
+  --xp-glyph: url("/assets/icons/express/glyph-check.svg");
+}
+
+[data-theme="express"] svg[data-lucide="check-check"] {
+  --xp-glyph: url("/assets/icons/express/glyph-check-double.svg");
+}
+
+[data-theme="express"] svg[data-lucide="minus"] {
+  --xp-glyph: url("/assets/icons/express/glyph-minus.svg");
+}
+
+[data-theme="express"] svg[data-lucide="x"] {
+  --xp-glyph: url("/assets/icons/express/glyph-close.svg");
+}
+
+[data-theme="express"] svg[data-lucide="ellipsis"] {
+  --xp-glyph: url("/assets/icons/express/glyph-dots.svg");
+}
+
+[data-theme="express"] svg[data-lucide="ellipsis-vertical"] {
+  --xp-glyph: url("/assets/icons/express/glyph-dots-vertical.svg");
+}
+
+[data-theme="express"] svg[data-lucide="menu"] {
+  --xp-glyph: url("/assets/icons/express/glyph-menu.svg");
+}
+
+[data-theme="express"] svg[data-lucide="grip-vertical"] {
+  --xp-glyph: url("/assets/icons/express/glyph-grip.svg");
+}
+
+/* Sorting is Tango's up and down arrows side by side. It comes after the
+   rule above because it draws two pictures. */
+[data-theme="express"] svg[data-lucide="arrow-up-down"] {
+  background:
+    image-set(url("/assets/icons/express/go-up-16.png") 1x, url("/assets/icons/express/go-up-32.png") 2x) left top / 70% no-repeat,
+    image-set(url("/assets/icons/express/go-down-16.png") 1x, url("/assets/icons/express/go-down-32.png") 2x) right bottom / 70% no-repeat;
+  --xp-icon-paths: hidden;
+}
+
+/* Move to Inbox is Archive's package with Tango's up arrow rising out of it,
+   both drawn large so the arrow stays legible at 16px. It comes
+   after the rule above because it draws two pictures. */
+[data-theme="express"] svg[data-lucide="archive-restore"] {
+  background:
+    image-set(url("/assets/icons/express/go-up-16.png") 1x, url("/assets/icons/express/go-up-32.png") 2x) right -2px top / 90% no-repeat,
+    image-set(url("/assets/icons/express/package-16.png") 1x, url("/assets/icons/express/package-32.png") 2x) center / contain no-repeat;
+  --xp-icon-paths: hidden;
+}
+
+/* === CALENDAR === */
+
+/* Previous/next, the view menu and the week zoom buttons are separate raised
+   buttons. */
+[data-theme="express"] [data-calendar-arrows],
+[data-theme="express"] div:has(> [data-calendar-week-zoom]) {
+  gap: 2px;
+  overflow: visible;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme="express"] :is([data-calendar-arrows] > a, [data-calendar-week-zoom], [data-calendar-view-nav] .select-trigger) {
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] :is([data-calendar-arrows] > a, [data-calendar-week-zoom], [data-calendar-view-nav] .select-trigger):hover:not(:disabled) {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] :is([data-calendar-arrows] > a, [data-calendar-week-zoom], [data-calendar-view-nav] .select-trigger):active:not(:disabled) {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] :is([data-calendar-arrows] > a, [data-calendar-week-zoom], [data-calendar-view-nav] .select-trigger):active:not(:disabled) > * {
+  translate: var(--xp-press-shift);
+}
+
+/* Fit stays pushed in while it is on. */
+[data-theme="express"] [data-calendar-week-zoom][aria-pressed="true"] {
+  padding-top: 1px;
+  padding-left: calc(0.625rem + 1px);
+  background: var(--xp-latched);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] :is([data-calendar-arrows] > a, [data-calendar-week-zoom], [data-calendar-view-nav] .select-trigger):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+/* The zoom slider is a trackbar: a sunken groove with a raised square thumb. */
+[data-theme="express"] [data-calendar-week-zoom-slider] {
+  margin-inline: 4px;
+}
+
+[data-theme="express"] [data-calendar-week-zoom-slider] [data-slot="slider-track"] {
+  height: 4px;
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] [data-calendar-week-zoom-slider] [data-slot="slider-range"] {
+  display: none;
+}
+
+[data-theme="express"] [data-calendar-week-zoom-slider] [data-slot="slider-thumb"] {
+  width: 11px;
+  height: 20px;
+  border-radius: 0;
+  background: var(--xp-face);
+  box-shadow: var(--xp-bevel-out);
+}
+
+/* While Fit is on, the thumb goes flat, like a disabled control. */
+[data-theme="express"] [data-calendar-week-zoom-slider][data-calendar-week-zoom-fit] [data-slot="slider-thumb"] {
+  background: var(--xp-face);
+  box-shadow: inset 0 0 0 1px var(--xp-mid);
+}
+
+[data-theme="express"] [data-calendar-week-zoom-slider] [data-slot="slider-thumb"]:has(:focus-visible) {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-around);
+}
+
+/* The grid: white days, days outside the month in silver, square day numbers
+   with today's in navy. */
+[data-theme="express"] [data-calendar-day] {
+  border-color: var(--xp-mid);
+  background: var(--card);
+}
+
+[data-theme="express"] [data-calendar-day].bg-muted\/20 {
+  background: var(--background);
+}
+
+[data-theme="express"] [data-calendar-day][data-calendar-day-selected="true"] {
+  --tw-ring-color: var(--xp-select);
+  background: color-mix(in srgb, var(--card), var(--accent));
+}
+
+[data-theme="express"] [data-calendar-day] span.rounded-full {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-theme="express"] [data-calendar-day] span.bg-primary {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+[data-theme="express"] [data-calendar-day] span.bg-primary\/10 {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+/* The calendar sidebar in Mail: square days, the picked one in navy and today
+   framed in navy, with square calendar dots like the event markers. */
+[data-theme="express"] [data-mail-calendar-day] {
+  border-radius: 0;
+  box-shadow: none;
+  transition: none;
+}
+
+[data-theme="express"] [data-mail-calendar-day].bg-primary {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+[data-theme="express"] [data-mail-calendar-day].ring-primary {
+  --tw-ring-color: var(--xp-select);
+  color: var(--xp-select);
+}
+
+[data-theme="express"] [data-mail-calendar-day] .calendar-day-dot {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+[data-theme="express"] :is([data-mail-calendar-day], .mail-calendar-grip):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-item);
+}
+
+[data-theme="express"] [data-calendar-timed-column] {
+  border-color: var(--xp-mid);
+  background: var(--card);
+}
+
+/* Event colour markers are small framed squares, like a legend swatch. */
+[data-theme="express"] [data-calendar-event-trigger] span.size-1\.5.rounded-full {
+  width: 7px;
+  height: 7px;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.45);
+}
+
+/* The app's own event styling is specific, so these rules are anchored on
+   html:root to win. Accepted events (and ones with no reply) get the classic
+   look; pending, maybe and declined keep their own drawings. */
+html:root[data-theme="express"] :is([data-calendar-month-event], [data-calendar-week-all-day], [data-calendar-week-event]) {
+  --calendar-response-surface: var(--card);
+  border-radius: 0;
+  transition: none;
+}
+
+/* Month view: events are plain lines that highlight navy under the pointer. */
+html:root[data-theme="express"] [data-calendar-month-event]:is([data-calendar-response-state=""], [data-calendar-response-state="accepted"], :not([data-calendar-response-state])) {
+  border-color: transparent;
+  background: transparent;
+}
+
+html:root[data-theme="express"] [data-calendar-month-event]:is([data-calendar-response-state=""], [data-calendar-response-state="accepted"], :not([data-calendar-response-state])):is(:hover, [data-calendar-event-hover]),
+html:root[data-theme="express"] [data-calendar-day-overflow]:hover {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+html:root[data-theme="express"] [data-calendar-month-event]:is([data-calendar-response-state=""], [data-calendar-response-state="accepted"], :not([data-calendar-response-state])):is(:hover, [data-calendar-event-hover]) :is(*, .text-primary),
+html:root[data-theme="express"] [data-calendar-day-overflow]:hover * {
+  color: inherit;
+}
+
+[data-theme="express"] [data-calendar-day-overflow] {
+  border-radius: 0;
+  color: var(--xp-count);
+}
+
+/* Week view: appointments are white boxes in a thin black frame with a navy
+   busy bar down the left. */
+html:root[data-theme="express"] :is([data-calendar-week-event], [data-calendar-week-all-day]):is([data-calendar-response-state=""], [data-calendar-response-state="accepted"], :not([data-calendar-response-state])) {
+  border: 1px solid var(--xp-frame);
+  border-left: 5px solid var(--xp-select);
+  background-color: var(--card);
+  box-shadow: none;
+}
+
+html:root[data-theme="express"] :is([data-calendar-week-event], [data-calendar-week-all-day]):is([data-calendar-response-state=""], [data-calendar-response-state="accepted"], :not([data-calendar-response-state])):is(:hover, [data-calendar-event-hover]) {
+  background-color: var(--accent);
+}
+
+/* An all-day event carried over from an earlier day has no busy bar. */
+html:root[data-theme="express"] [data-calendar-week-all-day]:is([data-calendar-response-state=""], [data-calendar-response-state="accepted"], :not([data-calendar-response-state]))[data-calendar-continues-before] {
+  border-left: 0;
+}
+
+html:root[data-theme="express"] :is([data-calendar-month-event], [data-calendar-week-all-day], [data-calendar-week-event]):is([data-calendar-response-state=""], [data-calendar-response-state="accepted"], :not([data-calendar-response-state])) .text-primary {
+  color: var(--xp-select);
+}
+
+/* Agenda: rows in a white pane, a line between each. */
+[data-theme="express"] [data-calendar-agenda-event] {
+  margin: 0;
+  border-width: 0 0 1px;
+  border-color: var(--xp-row-line);
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: none;
+  transition: none;
+}
+
+[data-theme="express"] [data-calendar-agenda-event]:hover {
+  background: var(--accent);
+}
+
+[data-theme="express"] :is([data-calendar-event-trigger], [data-calendar-day-overflow]):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-item);
+}
+
+
+/* === SIDEBAR SYNC AND FILTERS === */
+
+/* Sync and its account arrow are a flat toolbar split button, like Send/Recv:
+   raised under the pointer, pushed in while syncing or while the menu is open. */
+[data-theme="express"] div.border:has([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none]) {
+  gap: 1px;
+  overflow: visible;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu]) {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sidebar-foreground);
+  transition: none;
+}
+
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu]):hover:not(:disabled) {
+  background: transparent;
+  color: var(--sidebar-foreground);
+  box-shadow: var(--xp-edge-out);
+}
+
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu]):active,
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu])[data-syncing="true"],
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu])[aria-busy="true"],
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu])[data-popup-open][aria-expanded="true"] {
+  background: var(--xp-latched);
+  color: var(--sidebar-foreground);
+  box-shadow: var(--xp-edge-in);
+}
+
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu]):is(:active, [data-syncing="true"], [aria-busy="true"]) > svg {
+  translate: var(--xp-press-shift);
+}
+
+[data-theme="express"] :is([data-mail-sidebar-sync-button], [data-contact-sidebar-sync-button], [data-calendar-sync-button]:not([data-calendar-account-sync-button]), button[data-calendar-sync-none], button[data-sync-account-menu]):focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+/* Filters opens a window, so it is an ordinary raised push button, and so
+   are the search's scope menu and its help button on either side of the
+   field. */
+[data-theme="express"] :is([data-mail-filter-button], [data-mail-scope-trigger], [data-mail-search-help]) {
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  font-weight: 400;
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] :is([data-mail-filter-button], [data-mail-scope-trigger], [data-mail-search-help]):hover {
+  background: var(--xp-face);
+}
+
+[data-theme="express"] :is([data-mail-filter-button], [data-mail-scope-trigger], [data-mail-search-help]):active,
+[data-theme="express"] :is([data-mail-filter-button], [data-mail-scope-trigger], [data-mail-search-help])[data-popup-open] {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] [data-mail-filter-button][data-active="true"] {
+  background: var(--xp-face);
+  font-weight: 700;
+}
+
+/* Settings' "Back to inbox" is a flat toolbar button, like a Back button. */
+[data-theme="express"] .app-drawer > div > a[href="/"]:has(> svg[data-lucide="arrow-left"]) {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--sidebar-foreground);
+  font-weight: 400;
+  transition: none;
+}
+
+[data-theme="express"] .app-drawer > div > a[href="/"]:has(> svg[data-lucide="arrow-left"]):hover {
+  background: transparent;
+  color: var(--sidebar-foreground);
+  box-shadow: var(--xp-edge-out);
+}
+
+[data-theme="express"] .app-drawer > div > a[href="/"]:has(> svg[data-lucide="arrow-left"]):active {
+  box-shadow: var(--xp-edge-in);
+}
+
+[data-theme="express"] .app-drawer > div > a[href="/"]:has(> svg[data-lucide="arrow-left"]):active > * {
+  translate: var(--xp-press-shift);
+}
+
+/* === CONTACT DETAILS === */
+
+/* Laid out like a contact's Properties window: a silver panel, group boxes,
+   and each value in a white read-only field. */
+[data-theme="express"] #contacts-detail > .surface-paper {
+  position: relative;
+  border-radius: 0;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: none;
+}
+
+/* The raised edge is drawn over the content: as the panel's own shadow, the
+   buttons and tags scrolled under it covered it. */
+[data-theme="express"] #contacts-detail > .surface-paper::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  box-shadow: var(--xp-bevel-out);
+  pointer-events: none;
+}
+
+[data-theme="express"] #contacts-detail .contact-editor-header {
+  border-bottom: 1px solid var(--xp-mid);
+  background: transparent;
+  box-shadow: 0 1px 0 var(--xp-light);
+}
+
+[data-theme="express"] #contacts-detail .contact-editor-header h1 {
+  font-size: 1.25rem;
+  letter-spacing: normal;
+}
+
+/* Edit, Sync now and See all are raised buttons; the header's icon actions
+   are flat toolbar buttons. */
+[data-theme="express"] #contacts-detail :is(button, a).border {
+  border: none;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  font-weight: 400;
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] #contacts-detail :is(button, a).border:hover:not(:disabled) {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] #contacts-detail :is(button, a).border:active:not(:disabled) {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] #contacts-detail .contact-header-actions :is(a, button).size-9 {
+  border-radius: 0;
+  color: var(--foreground);
+  transition: none;
+}
+
+[data-theme="express"] #contacts-detail .contact-header-actions :is(a, button).size-9:hover {
+  background: transparent;
+  color: var(--foreground);
+  box-shadow: var(--xp-edge-out);
+}
+
+[data-theme="express"] #contacts-detail .contact-header-actions :is(a, button).size-9:active {
+  box-shadow: var(--xp-edge-in);
+}
+
+/* Sections are etched group boxes with a plain bold title. */
+[data-theme="express"] #contacts-detail .contact-readonly > :is(section, div) {
+  border: 1px solid var(--xp-mid);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset 1px 1px 0 var(--xp-light), 1px 1px 0 var(--xp-light);
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly > section > div:first-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly h2 {
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Fields: "Label:" over a white sunken box, no dividers between them. */
+[data-theme="express"] #contacts-detail .contact-readonly section .grid > div {
+  border-bottom: none;
+  padding-block: 0.375rem;
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly section .grid > div > div:first-child {
+  color: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly section .grid > div > div:first-child::after {
+  content: ":";
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly section .grid > div > div:last-child {
+  margin-top: 2px;
+  padding: 3px 5px;
+  background: var(--card);
+  font-weight: 400;
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly section .grid > div > div:last-child a {
+  color: var(--xp-count);
+  font-weight: 400;
+  text-decoration: underline;
+}
+
+/* Small labels (Work, sync locations, In/Out, Top 10) are etched tags. */
+[data-theme="express"] #contacts-detail span.rounded:is(.border, [class*="bg-ink"]),
+[data-theme="express"] #contacts-detail .contact-readonly section span.rounded-full {
+  border: 1px solid var(--xp-mid);
+  background: var(--xp-face);
+  color: var(--foreground);
+  font-weight: 400;
+  letter-spacing: normal;
+  box-shadow: inset 1px 1px 0 var(--xp-light);
+}
+
+/* Recent activity is a white list; the row under the pointer turns navy. */
+[data-theme="express"] #contacts-detail .contact-readonly .divide-y {
+  border: none;
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--xp-bevel-in);
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly .divide-y > a {
+  border-color: transparent;
+  transition: none;
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly .divide-y > a:hover {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly .divide-y > a:hover :is(p, span) {
+  color: inherit;
+}
+
+[data-theme="express"] #contacts-detail .contact-readonly .divide-y > a:hover span.rounded {
+  border-color: var(--xp-select-foreground);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* On a phone the actions are a sticky silver toolbar, Edit included. */
+@media (max-width: 1023.98px) {
+  [data-theme="express"] #contacts-detail .contact-header-actions {
+    border-bottom: 1px solid var(--xp-mid);
+    background: var(--background);
+    box-shadow: 0 1px 0 var(--xp-light);
+  }
+
+  [data-theme="express"] #contacts-detail .contact-header-actions [data-contact-edit-trigger] {
+    background: transparent;
+    box-shadow: none;
+  }
+
+  [data-theme="express"] #contacts-detail .contact-header-actions [data-contact-edit-trigger]:hover {
+    background: transparent;
+    box-shadow: var(--xp-edge-out);
+  }
+
+  [data-theme="express"] #contacts-detail .contact-readonly section > .grid > div:not([data-contact-field-empty]) ~ div:not([data-contact-field-empty]) {
+    border-top: none;
+  }
+}
+
+/* === PROGRESS BARS === */
+
+/* Progress bars are the Windows 2000 kind: a sunken white track filled with
+   navy blocks. */
+[data-theme="express"] .overflow-hidden:has(> .h-full.bg-primary[style*="width"]) {
+  height: 14px;
+  padding: 2px;
+  border: none;
+  border-radius: 0;
+  background: var(--card);
+  box-shadow: var(--xp-edge-in);
+}
+
+[data-theme="express"] .overflow-hidden:has(> .h-full.bg-primary[style*="width"]) > .h-full.bg-primary {
+  border-radius: 0;
+  background: repeating-linear-gradient(90deg, var(--xp-select) 0 7px, transparent 7px 9px);
+}
+
+/* === TOASTS === */
+
+/* Notices are small silver alert windows: classic dialog icons, a silver close
+   button, and the time left shown as a sunken progress bar of navy blocks. */
+[data-theme="express"] .kuldeep-toast-card {
+  border: none;
+  border-radius: 0;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out), 2px 2px 0 rgba(0,0,0,0.25);
+}
+
+[data-theme="express"] .kuldeep-toast-card .kuldeep-toast-content {
+  padding: 0.75rem 0.875rem;
+}
+
+[data-theme="express"] .kuldeep-toast-card .kuldeep-toast-content:has(> .kuldeep-toast-progress-wrap) {
+  padding-bottom: 1.375rem;
+}
+
+[data-theme="express"] .kuldeep-toast-card .kuldeep-toast-progress-wrap {
+  top: auto;
+  right: 6px;
+  bottom: 6px;
+  left: 6px;
+  height: 9px;
+  padding: 2px;
+  background: var(--card);
+  box-shadow: var(--xp-edge-in);
+}
+
+[data-theme="express"] .kuldeep-toast-card .kuldeep-toast-progress {
+  background: repeating-linear-gradient(90deg, var(--xp-select) 0 7px, transparent 7px 9px) !important;
+}
+
+[data-theme="express"] .kuldeep-toast-card .kuldeep-toast-dismiss {
+  width: 22px;
+  height: 20px;
+  border-radius: 0;
+  background: var(--xp-face);
+  color: var(--foreground);
+  font-weight: 700;
+  box-shadow: var(--xp-bevel-out);
+  transition: none;
+}
+
+[data-theme="express"] .kuldeep-toast-card .kuldeep-toast-dismiss:hover {
+  background: var(--xp-face);
+  color: var(--foreground);
+}
+
+[data-theme="express"] .kuldeep-toast-card .kuldeep-toast-dismiss:active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] .kuldeep-toast-card [data-kuldeep-toast-secondary],
+[data-theme="express"] .kuldeep-toast-card span.underline {
+  color: var(--xp-count);
+  opacity: 1;
+}
+
+[data-theme="express"] .kuldeep-toast-card svg[data-toast-icon="info"] {
+  background: image-set(url("/assets/icons/express/dialog-information-22.png") 1x, url("/assets/icons/express/dialog-information-48.png") 2x) center / contain no-repeat;
+}
+
+[data-theme="express"] .kuldeep-toast-card svg[data-toast-icon="info"] > * {
+  visibility: hidden;
+}
+
+[data-theme="express"] .kuldeep-toast-card svg[data-toast-icon="warning"] {
+  background: image-set(url("/assets/icons/express/dialog-warning-22.png") 1x, url("/assets/icons/express/dialog-warning-48.png") 2x) center / contain no-repeat;
+}
+
+[data-theme="express"] .kuldeep-toast-card svg[data-toast-icon="warning"] > * {
+  visibility: hidden;
+}
+
+[data-theme="express"] .kuldeep-toast-card svg[data-toast-icon="error"] {
+  background: image-set(url("/assets/icons/express/dialog-error-22.png") 1x, url("/assets/icons/express/dialog-error-48.png") 2x) center / contain no-repeat;
+}
+
+[data-theme="express"] .kuldeep-toast-card svg[data-toast-icon="error"] > * {
+  visibility: hidden;
+}
+
+/* === FOLDER PANE === */
+
+/* Active folder: solid navy highlight with white text. */
+[data-theme="express"] .app-drawer a.bg-sidebar-accent,
+[data-theme="express"] .app-drawer button.bg-sidebar-accent {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+[data-theme="express"] .app-drawer a.bg-sidebar-accent *,
+[data-theme="express"] .app-drawer button.bg-sidebar-accent * {
+  color: inherit;
+}
+
+/* Unread counts are plain blue "(12)" after the name, and the name turns
+   bold. A folder menu's count of rules looks the same, once it has come. */
+[data-theme="express"] [data-folder-unread],
+[data-theme="express"] [data-folder-rules-count] {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--xp-count);
+  font-size: inherit;
+  font-weight: 400;
+}
+
+[data-theme="express"] [data-folder-unread]::before,
+[data-theme="express"] [data-folder-rules-count]:not([data-loading])::before {
+  content: "(";
+}
+
+[data-theme="express"] [data-folder-unread]::after,
+[data-theme="express"] [data-folder-rules-count]:not([data-loading])::after {
+  content: ")";
+}
+
+[data-theme="express"] .app-drawer a:has(> [data-folder-unread]:not([style*="none"]):not(:empty)) > span.truncate {
+  font-weight: 700;
+}
+
+/* --- The folder tree --- */
+
+/* Folders hang from their account, and subfolders from their folder, on
+   dotted lines, and a +/- box folds each branch, as in a classic folder
+   tree. The lines are drawn in the left padding of each folder list: the
+   lists clip their contents while they fold. --xp-tree-x is where an
+   account's line runs (under its box), --xp-tree-stub how far each row
+   starts from its line. */
+[data-theme="express"] .app-drawer {
+  --xp-tree-x: calc(0.5rem + 4px);
+  --xp-tree-stub: 10px;
+  --xp-tree-dots-y: linear-gradient(var(--xp-mid) 50%, transparent 50%) 0 0 / 1px 2px repeat-y;
+  --xp-tree-dots-x: linear-gradient(90deg, var(--xp-mid) 50%, transparent 50%) 0 50% / 2px 1px repeat-x;
+}
+
+/* The box takes the place of the chevron, at the start of the account's row
+   and, for a folder with subfolders, on the line it hangs from. */
+[data-theme="express"] .app-drawer :is(.sidebar-account-chevron, .sidebar-folder-chevron) {
+  --xp-icon-paths: hidden;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Crect x='.5' y='.5' width='8' height='8' fill='%23fff' stroke='%23808080'/%3E%3Cpath d='M2 4.5h5' stroke='%23000'/%3E%3C/svg%3E") center / 9px 9px no-repeat;
+  -webkit-mask: none;
+  mask: none;
+  transform: none;
+  transition: none;
+}
+
+[data-theme="express"] .app-drawer :is([data-sidebar-account-collapsed="true"] .sidebar-account-chevron, [data-sidebar-folder-collapsed="true"] > [data-sidebar-folder-row] .sidebar-folder-chevron) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9' shape-rendering='crispEdges'%3E%3Crect x='.5' y='.5' width='8' height='8' fill='%23fff' stroke='%23808080'/%3E%3Cpath d='M2 4.5h5M4.5 2v5' stroke='%23000'/%3E%3C/svg%3E");
+}
+
+[data-theme="express"] .app-drawer .sidebar-account-chevron {
+  order: -1;
+}
+
+[data-theme="express"] .app-drawer .sidebar-account-toggle {
+  position: relative;
+}
+
+/* The account's line starts under its box. */
+[data-theme="express"] .app-drawer [data-sidebar-account-collapsed="false"] > .sidebar-account-toggle::after {
+  content: "";
+  position: absolute;
+  left: var(--xp-tree-x);
+  top: calc(50% + 5px);
+  bottom: 0;
+  width: 1px;
+  background: var(--xp-tree-dots-y);
+}
+
+[data-theme="express"] .app-drawer .sidebar-account-folders-inner {
+  margin-top: 0;
+  padding-top: 0.125rem;
+  padding-left: calc(var(--xp-tree-x) + var(--xp-tree-stub));
+}
+
+/* A folder's subfolders hang from under its icon. */
+[data-theme="express"] .app-drawer .sidebar-folder-children-inner {
+  padding-top: 1px;
+  padding-left: calc(2px + 0.625rem + var(--xp-tree-stub));
+}
+
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > a,
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > [data-sidebar-folder] > [data-sidebar-folder-row] {
+  position: relative;
+  padding-left: 2px;
+}
+
+/* Each row's piece of its line, down its whole height, and the stub across
+   to its icon. The last row's line stops at its stub. */
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > a::before,
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > [data-sidebar-folder] > [data-sidebar-folder-row]::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: 0;
+  left: calc(-1 * var(--xp-tree-stub));
+  width: calc(var(--xp-tree-stub) + 2px);
+  background: var(--xp-tree-dots-y), var(--xp-tree-dots-x);
+  pointer-events: none;
+}
+
+[data-theme="express"] .app-drawer .sidebar-account-folders-inner > :first-child:is(a, [data-sidebar-folder] > [data-sidebar-folder-row])::before,
+[data-theme="express"] .app-drawer .sidebar-account-folders-inner > [data-sidebar-folder]:first-child > [data-sidebar-folder-row]::before {
+  top: -0.125rem;
+}
+
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > a:last-child::before,
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > [data-sidebar-folder]:last-child > [data-sidebar-folder-row]::before {
+  bottom: 50%;
+  background-position: 0 0, 0 100%;
+}
+
+/* A folder with subfolders: its box sits on the line it hangs from, its own
+   line runs down from under its icon, and past its subfolders the line it
+   hangs from carries on to the next row. */
+[data-theme="express"] .app-drawer [data-sidebar-folder-row] .sidebar-folder-chevron {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% - 4.5px);
+  left: calc(-1 * var(--xp-tree-stub) - 4px);
+}
+
+[data-theme="express"] .app-drawer [data-sidebar-folder-collapsed="false"] > [data-sidebar-folder-row]::after {
+  content: "";
+  position: absolute;
+  left: calc(2px + 0.625rem);
+  top: calc(50% + 0.625rem);
+  bottom: 0;
+  width: 1px;
+  background: var(--xp-tree-dots-y);
+  pointer-events: none;
+}
+
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > [data-sidebar-folder]:not(:last-child) > .sidebar-folder-children {
+  position: relative;
+}
+
+[data-theme="express"] .app-drawer :is(.sidebar-account-folders-inner, .sidebar-folder-children-inner) > [data-sidebar-folder]:not(:last-child) > .sidebar-folder-children::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: 0;
+  left: calc(-1 * var(--xp-tree-stub));
+  width: 1px;
+  background: var(--xp-tree-dots-y);
+  pointer-events: none;
+}
+
+/* === TOGGLE GROUPS === */
+
+/* Pick-one groups (app switcher, Cards/Table) are toolbar toggle buttons:
+   flat, raised on hover, and the chosen one latched down with a lighter
+   fill (how the old checkered "on" pattern reads on modern screens). The
+   sliding highlight boxes are not used. */
+[data-theme="express"] [data-sidebar-app-indicator],
+[data-theme="express"] [data-mail-list-view-indicator],
+[data-theme="express"] [data-contact-list-view-indicator] {
+  display: none;
+}
+
+[data-theme="express"] :is([data-mail-list-view-toggle], [data-contact-list-view-toggle]) {
+  height: auto;
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* The mail list's view capsule (Cards/Table plus the layout button) is not a
+   box here: a line on each side sets the group apart, taller than the divider
+   inside it so it reads as the main separator. */
+[data-theme="express"] :is([data-mail-list-view-capsule], [data-contact-list-view-capsule]) {
+  position: relative;
+  height: auto;
+  margin-inline: 0.375rem;
+  padding: 0 0.5rem;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme="express"] :is([data-mail-list-view-capsule], [data-contact-list-view-capsule])::before,
+[data-theme="express"] :is([data-mail-list-view-capsule], [data-contact-list-view-capsule])::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 2rem;
+  /* Etched, like .divider-etched turned upright: shadow then highlight. */
+  border-left: 1px solid var(--xp-mid);
+  border-right: 1px solid var(--xp-light);
+  box-sizing: border-box;
+  translate: 0 -50%;
+}
+
+[data-theme="express"] :is([data-mail-list-view-capsule], [data-contact-list-view-capsule])::before {
+  left: 0;
+}
+
+[data-theme="express"] :is([data-mail-list-view-capsule], [data-contact-list-view-capsule])::after {
+  right: 0;
+}
+
+/* The short divider inside the group is etched the same way. */
+[data-theme="express"] :is([data-mail-list-view-divider], [data-contact-list-view-divider]) {
+  width: 2px;
+  background: none;
+  border-left: 1px solid var(--xp-mid);
+  border-right: 1px solid var(--xp-light);
+}
+
+[data-theme="express"] :is([data-mail-list-view-button], [data-contact-list-view-button]) {
+  border-radius: 0;
+  color: var(--foreground);
+  font-weight: 400;
+  transition: none;
+}
+
+[data-theme="express"] :is([data-mail-list-view-button], [data-contact-list-view-button]):hover {
+  box-shadow: var(--xp-edge-out);
+}
+
+[data-theme="express"] :is([data-mail-list-view-button], [data-contact-list-view-button])[aria-pressed="true"],
+[data-theme="express"] :is([data-mail-list-view-button], [data-contact-list-view-button]):active {
+  background: var(--xp-latched);
+  box-shadow: var(--xp-edge-in);
+}
+
+[data-theme="express"] :is([data-mail-list-view-button], [data-contact-list-view-button]):is([aria-pressed="true"], :active) > * {
+  translate: var(--xp-press-shift);
+}
+
+@media (min-width: 1024px) {
+  [data-theme="express"] [data-sidebar-app-nav] {
+    gap: 2px;
+    padding: 0;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  [data-theme="express"] [data-sidebar-app-button] {
+    border-radius: 0;
+    color: var(--sidebar-foreground);
+    font-weight: 400;
+    transition: none;
+  }
+
+  [data-theme="express"] [data-sidebar-app-button]:hover {
+    box-shadow: var(--xp-edge-out);
+  }
+
+  [data-theme="express"] [data-sidebar-app-button][aria-current],
+  [data-theme="express"] [data-sidebar-app-button]:active {
+    background: var(--xp-latched);
+    box-shadow: var(--xp-edge-in);
+  }
+
+  [data-theme="express"] [data-sidebar-app-button]:is([aria-current], :active) > * {
+    translate: var(--xp-press-shift);
+  }
+}
+
+/* The message's Dark/Light/Original switch works the same way. The tabs
+   script sets each tab's background and shadow inline, so these override it. */
+[data-theme="express"] [data-email-body-style-toggle] [data-tabs-indicator] {
+  display: none !important;
+}
+
+[data-theme="express"] [data-email-body-style-toggle] [data-slot="tabs-list"] {
+  gap: 2px;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme="express"] [data-email-body-style-toggle] [data-slot="tabs-trigger"] {
+  border: none;
+  border-radius: 0;
+  background: transparent !important;
+  color: var(--foreground);
+  font-weight: 400;
+  box-shadow: none !important;
+  transition: none;
+}
+
+[data-theme="express"] [data-email-body-style-toggle] [data-slot="tabs-trigger"]:hover {
+  box-shadow: var(--xp-edge-out) !important;
+}
+
+[data-theme="express"] [data-email-body-style-toggle] [data-slot="tabs-trigger"][data-active],
+[data-theme="express"] [data-email-body-style-toggle] [data-slot="tabs-trigger"]:active {
+  background: var(--xp-latched) !important;
+  box-shadow: var(--xp-edge-in) !important;
+}
+
+/* The labels are bare text, so the press shifts the padding rather than the children. */
+[data-theme="express"] [data-email-body-style-toggle] [data-slot="tabs-trigger"]:is([data-active], :active) {
+  padding: 1px 5px 0 7px;
+}
+
+[data-theme="express"] [data-email-body-style-toggle] [data-slot="tabs-trigger"]:focus-visible {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+/* Color Mode (Light/Dark) in Settings is the same kind of toggle. The picker
+   script styles the buttons inline, hence the !important. Dark is disabled
+   while Express is chosen, and drawn greyed and embossed. */
+[data-theme="express"] [data-mode-picker-indicator] {
+  display: none !important;
+}
+
+[data-theme="express"] [data-mode-picker] > div:has([data-mode]) {
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-theme="express"] [data-mode-picker] [data-mode] {
+  border-radius: 0;
+  color: var(--foreground);
+  transition: none;
+}
+
+[data-theme="express"] [data-mode-picker] [data-mode]:hover:not(:disabled) {
+  box-shadow: var(--xp-edge-out) !important;
+}
+
+[data-theme="express"] [data-mode-picker] [data-mode][aria-pressed="true"],
+[data-theme="express"] [data-mode-picker] [data-mode]:active:not(:disabled) {
+  padding: calc(0.375rem + 1px) 0.6875rem calc(0.375rem - 1px) 0.8125rem;
+  background: var(--xp-latched) !important;
+  box-shadow: var(--xp-edge-in) !important;
+}
+
+[data-theme="express"] [data-mode-picker] [data-mode]:disabled {
+  pointer-events: none;
+  cursor: default;
+}
+
+[data-theme="express"] [data-mode-picker] [data-mode]:focus-visible {
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+/* The theme builder's Base switch is the same kind of toggle, with the
+   chosen side latched down. */
+[data-theme="express"] [data-custom-theme-base-indicator] {
+  display: none;
+}
+
+[data-theme="express"] [data-custom-theme-choice="mode"] > div:has([data-custom-theme-base-option]) {
+  gap: 2px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-theme="express"] [data-custom-theme-base-option] {
+  border-radius: 0;
+  color: var(--foreground);
+  transition: none;
+}
+
+[data-theme="express"] [data-custom-theme-base-option]:hover {
+  box-shadow: var(--xp-edge-out);
+}
+
+/* The press nudges the centered label down and right by a pixel. */
+[data-theme="express"] [data-custom-theme-base-option]:has(:checked),
+[data-theme="express"] [data-custom-theme-base-option]:active {
+  padding: 2px 0 0 2px;
+  background: var(--xp-latched);
+  box-shadow: var(--xp-edge-in);
+}
+
+[data-theme="express"] [data-custom-theme-base-option]:has(:focus-visible) {
+  --tw-ring-shadow: 0 0 #0000;
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-offset);
+}
+
+/* The theme builder's colors are the classic color dialog's wells: small
+   sunken squares, the chosen one framed in black with a dotted focus line.
+   The picker tile is a raised button until it holds a picked color. */
+[data-theme="express"] [data-custom-theme-builder] .account-color-swatch {
+  width: 1.625rem;
+  height: 1.375rem;
+  border: none;
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-in);
+  transition: none;
+}
+
+[data-theme="express"] [data-custom-theme-builder] .account-color-swatch:hover {
+  scale: none;
+}
+
+[data-theme="express"] [data-custom-theme-builder] .account-color-swatch[data-account-color-active="true"] {
+  box-shadow: 0 0 0 1px var(--xp-frame), var(--xp-bevel-in);
+  outline: 1px dotted var(--foreground);
+  outline-offset: 3px;
+}
+
+[data-theme="express"] [data-custom-theme-builder] .custom-theme-picker-tile:not([data-custom-theme-picked]) {
+  background: var(--xp-face);
+  color: var(--foreground);
+  box-shadow: var(--xp-bevel-out);
+}
+
+[data-theme="express"] [data-custom-theme-builder] .custom-theme-picker-tile:not([data-custom-theme-picked]):active {
+  box-shadow: var(--xp-bevel-pressed);
+}
+
+[data-theme="express"] [data-custom-theme-builder] .custom-theme-picker-tile:not([data-custom-theme-picked]):active .custom-theme-picker-plus {
+  translate: var(--xp-press-shift);
+}
+
+[data-theme="express"] [data-custom-theme-builder] .custom-theme-picker-plus {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+/* === MESSAGE LIST === */
+
+/* The folder name sits in a title bar above the list, and so does Contacts
+   above the contacts list. */
+[data-theme="express"] :is(.mail-list-title-row, .contacts-list-title-row) {
+  padding: 0.25rem 0.625rem;
+  background: var(--xp-title);
+  color: var(--xp-title-foreground);
+}
+
+[data-theme="express"] :is(#mail-folder-name, [data-contacts-title]) {
+  color: var(--xp-title-foreground);
+  letter-spacing: normal;
+}
+
+[data-theme="express"] :is(#mail-folder-count, #contacts-count) {
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: color-mix(in srgb, var(--xp-title-foreground) 80%, transparent);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+[data-theme="express"] :is(#mail-folder-count, #contacts-count):not(:empty)::before {
+  content: "(";
+}
+
+[data-theme="express"] :is(#mail-folder-count, #contacts-count):not(:empty)::after {
+  content: ")";
+}
+
+/* Toolbar buttons are flat until hovered, then raise; pressed, they sink. */
+[data-theme="express"] :is(.mail-view-toolbar, .mail-list-toolbar, .contacts-list-toolbar) button:not([data-mail-list-view-toggle] *, [data-contact-list-view-toggle] *, .mail-select-all *, [data-slot="popover-content"] *, [data-slot="dropdown-menu-content"] *, [data-slot="dropdown-menu-sub-content"] *) {
+  border-color: transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--foreground);
+  box-shadow: none;
+  transition: none;
+}
+
+[data-theme="express"] :is(.mail-view-toolbar, .mail-list-toolbar, .contacts-list-toolbar) button:not([data-mail-list-view-toggle] *, [data-contact-list-view-toggle] *, .mail-select-all *, [data-slot="popover-content"] *, [data-slot="dropdown-menu-content"] *, [data-slot="dropdown-menu-sub-content"] *):hover {
+  background: transparent;
+  box-shadow: var(--xp-edge-out);
+}
+
+[data-theme="express"] :is(.mail-view-toolbar, .mail-list-toolbar, .contacts-list-toolbar) button:not([data-mail-list-view-toggle] *, [data-contact-list-view-toggle] *, .mail-select-all *, [data-slot="popover-content"] *, [data-slot="dropdown-menu-content"] *, [data-slot="dropdown-menu-sub-content"] *):active,
+[data-theme="express"] :is(.mail-view-toolbar, .mail-list-toolbar, .contacts-list-toolbar) button[data-popup-open]:not([data-mail-list-view-toggle] *, [data-contact-list-view-toggle] *, .mail-select-all *, [data-slot="popover-content"] *, [data-slot="dropdown-menu-content"] *, [data-slot="dropdown-menu-sub-content"] *) {
+  box-shadow: var(--xp-edge-in);
+}
+
+[data-theme="express"] :is(.mail-view-toolbar, .mail-list-toolbar, .contacts-list-toolbar) button:not([data-mail-list-view-toggle] *, [data-contact-list-view-toggle] *, .mail-select-all *, [data-slot="popover-content"] *, [data-slot="dropdown-menu-content"] *, [data-slot="dropdown-menu-sub-content"] *):active > * {
+  translate: var(--xp-press-shift);
+}
+
+/* Permanent delete (in Trash) keeps its warning colour. */
+[data-theme="express"] :is(.mail-view-toolbar, .mail-list-toolbar, .contacts-list-toolbar) button.text-red-700.text-red-700 {
+  color: var(--destructive);
+}
+
+[data-theme="express"] :is(.mail-view-toolbar, .mail-list-toolbar, .contacts-list-toolbar) button:disabled {
+  box-shadow: none;
+}
+
+
+/* The toolbar's own bottom edge already separates it from the list. */
+[data-theme="express"] #mail-list > hr.divider-etched,
+[data-theme="express"] .contacts-list-toolbar ~ hr.divider-etched {
+  display: none;
+}
+
+[data-theme="express"] .mail-list-toolbar,
+[data-theme="express"] .contacts-list-toolbar,
+[data-theme="express"] .mail-view-toolbar {
+  /* Less side padding than the other themes: the pane's frame and the
+     buttons' bevels already add room, so 1.5rem pushed the icons inward. */
+  padding-inline: 0.75rem;
+  background: var(--xp-face);
+  box-shadow: inset 0 -1px 0 var(--xp-mid), inset 0 1px 0 var(--xp-light);
+}
+
+/* On desktops the reader's toolbar has bigger icons with their names
+   underneath, and a line between what files a message away and what marks it.
+   A narrow reader has no room for the names and keeps the small icons. */
+@media (min-width: 1024px) {
+  @container (min-width: 480px) {
+    [data-theme="express"] .mail-view-toolbar {
+      padding-block: 3px;
+    }
+
+    [data-theme="express"] .mail-view-actions {
+      flex-wrap: nowrap;
+      gap: 1px;
+    }
+
+    [data-theme="express"] .mail-view-actions button:has(> .mail-view-action-label) {
+      flex-direction: column;
+      gap: 2px;
+      width: auto;
+      min-width: 46px;
+      height: 42px;
+      padding: 3px 6px 2px;
+    }
+
+    [data-theme="express"] .mail-view-actions button:has(> .mail-view-action-label) > svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    [data-theme="express"] .mail-view-action-label {
+      position: static;
+      width: auto;
+      height: auto;
+      margin: 0;
+      overflow: visible;
+      clip-path: none;
+      font-size: 11px;
+      font-weight: 400;
+      line-height: 13px;
+    }
+
+    [data-theme="express"] .mail-view-actions button:has(> svg[data-lucide="star"]) {
+      position: relative;
+      margin-left: 8px;
+    }
+
+    [data-theme="express"] .mail-view-actions button:has(> svg[data-lucide="star"])::before {
+      content: "";
+      position: absolute;
+      top: 2px;
+      bottom: 2px;
+      left: -6px;
+      width: 2px;
+      background: linear-gradient(to right, var(--xp-mid) 50%, var(--xp-light) 50%);
+    }
+  }
+}
+
+/* Messages and contacts are rows in the white pane, a line between each,
+   not cards with gaps. */
+[data-theme="express"] :is(#mail-list-scroll, #contacts-list-scroll) {
+  padding: 0;
+}
+
+[data-theme="express"] :is(#mail-list-scroll, #contacts-list-scroll) .mail-list-item {
+  padding: 0;
+}
+
+[data-theme="express"] .envelope {
+  background: var(--card);
+  border: 0 solid var(--xp-row-line);
+  border-bottom-width: 1px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+[data-theme="express"] .envelope:hover {
+  background: var(--card);
+  border-color: var(--xp-row-line);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Unread rows keep the same line; their bold text already marks them.
+   Table rows keep no line at all (below). */
+[data-theme="express"] :is(#mail-list-scroll, #contacts-list-scroll) .mail-list-item:not([data-mail-selected]) > a.envelope:not(.envelope-active, [data-mail-selected], [data-view-mode="table"] *) {
+  border-color: var(--xp-row-line);
+}
+
+[data-theme="express"] [data-view-mode="table"] .mail-list-item > a.envelope,
+[data-theme="express"] [data-view-mode="table"] .mail-list-item > a.envelope:hover {
+  border-color: transparent;
+}
+
+/* --- The table as a classic mail list --- */
+
+/* Rows about as short as a classic mail list's, on desktops. */
+@media (min-width: 1024px) {
+  html[data-theme="express"] {
+    --list-table-row: 1.625rem;
+    --list-table-sub-row: 1.625rem;
+  }
+
+  [data-theme="express"] [data-view-mode="table"] :is(.mail-list-item, .thread-sub-item) > a {
+    padding-block: 0;
+  }
+}
+
+/* No lines between rows, as in a classic mail list. */
+[data-theme="express"] [data-view-mode="table"] :is(.mail-list-item, .thread-sub-item) {
+  border-bottom: 0;
+}
+
+/* The column headers are one raised bar, each column etched off from the
+   next, in plain text. The scrolling list has no side padding here, so the
+   header needs none of its own to line up with the rows. */
+[data-theme="express"] [data-view-mode="table"] .mail-list-table-header {
+  margin-inline: 0;
+  padding-block: 0.1875rem;
+  padding-inline: 0.75rem;
+  border-bottom: 0;
+  background: var(--xp-face);
+  box-shadow: var(--xp-bevel-out);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* Headings fill the bar's height, so every divider runs from edge to edge. */
+[data-theme="express"] .mail-list-table-header .mail-list-table-heading {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+}
+
+[data-theme="express"] .mail-list-table-header .mail-list-table-heading.text-center {
+  justify-content: center;
+}
+
+[data-theme="express"] .mail-list-table-header .mail-list-table-heading.text-right {
+  justify-content: flex-end;
+}
+
+[data-theme="express"] .mail-list-table-header .mail-list-column-separator,
+[data-theme="express"] .mail-list-table-header .mail-list-column-resize::after {
+  top: calc(2px - 0.1875rem);
+  bottom: calc(2px - 0.1875rem);
+  background: var(--xp-mid);
+  box-shadow: 1px 0 0 var(--xp-light);
+}
+
+/* The resize handle reaches past the header; its line stays inside. */
+[data-theme="express"] .mail-list-table-header .mail-list-column-resize::after {
+  top: calc(0.375rem - 0.1875rem + 2px);
+  bottom: calc(0.375rem - 0.1875rem + 2px);
+}
+
+/* Every message is in black, unread ones in bold, as in a classic mail
+   list; the accent colour stays for the open message. */
+[data-theme="express"] [data-view-mode="table"] .mail-list-table-row:not([data-mail-selected]) > a:not(.envelope-active, [data-mail-selected]) :is([data-mail-table-cell="from"], [data-mail-table-cell="to"], [data-mail-table-cell="subject"], [data-mail-table-cell="date"]) span,
+[data-theme="express"] [data-view-mode="table"] .mail-list-table-row:not([data-mail-selected]) > a:not(.envelope-active, [data-mail-selected]) [data-thread-toggle],
+[data-theme="express"] .mail-list-item[data-is-read="false"]:not([data-mail-selected]) > a.mail-list-card:not(.envelope-active, [data-mail-selected]) .text-unread {
+  color: var(--foreground);
+}
+
+/* A closed envelope beside an unread message's sender, an open one beside a
+   read message's; they take the place of the unread dot. The From heading
+   leaves the same room. */
+[data-theme="express"] [data-view-mode="table"] :is(.mail-list-table-row, .mail-list-table-header) [data-mail-table-cell="from"]::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-right: 0.375rem;
+}
+
+[data-theme="express"] [data-view-mode="table"] .mail-list-table-header [data-mail-table-cell="from"] {
+  display: flex;
+  align-items: center;
+  padding-left: 0;
+}
+
+[data-theme="express"] [data-view-mode="table"] .mail-list-table-row [data-mail-table-cell="from"]::before {
+  background: url("/assets/icons/express/mail-read.svg") center / 16px 16px no-repeat;
+}
+
+[data-theme="express"] [data-view-mode="table"] .mail-list-table-row[data-is-read="false"] [data-mail-table-cell="from"]::before {
+  background-image: url("/assets/icons/express/mail-unread.svg");
+}
+
+[data-theme="express"] [data-view-mode="table"] .mail-list-table-row [data-mail-table-cell="date"] > .rounded-full {
+  display: none;
+}
+
+/* Rows turn blue, and back, almost at once, as in the original; only the
+   slide that makes room for the checkboxes keeps its pace. The second
+   selector outweighs the thread rows' own list of properties (input.css). */
+html[data-theme="express"] #mail-list :is(.mail-list-item, .thread-sub-item) > a,
+html[data-theme="express"] #mail-list .thread-sub-item > .mail-row-check ~ a {
+  transition: background-color 60ms linear, color 60ms linear, border-color 60ms linear, box-shadow 60ms linear, margin-left 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Open and selected rows are white on blue. The first two selectors outweigh
+   the pale tint that phones give such cards, the third the table's own
+   background for the messages of an expanded conversation (input.css). */
+[data-theme="express"] #mail-list[data-mail-list-view] .mail-list-item > a.mail-list-card.envelope-active,
+[data-theme="express"] #mail-list[data-mail-list-view] .mail-list-item[data-mail-selected] > a.mail-list-card,
+[data-theme="express"] #mail-list .thread-sub-item > a.envelope-active,
+[data-theme="express"] .envelope-active,
+[data-theme="express"] .mail-list-item[data-mail-selected] > a,
+[data-theme="express"] .mail-list-item > a[data-mail-selected],
+[data-theme="express"] [data-view-mode="table"] .mail-list-item > a.envelope-active,
+[data-theme="express"] [data-view-mode="table"] .mail-list-item[data-mail-selected] > a,
+[data-theme="express"] [data-view-mode="table"] .mail-list-item > a[data-mail-selected] {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+  border-color: var(--xp-select);
+  box-shadow: none;
+}
+
+/* The contacts list's own open-card tint (input.css) is more specific than
+   the rule above; the open contact is highlighted like the open message. */
+[data-theme="express"] [data-contact-list-shell][data-view-mode="cards"] .mail-list-item > a.envelope-active {
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+  border-color: var(--xp-select);
+  box-shadow: none;
+}
+
+/* Their text turns white with them, a conversation's count included. What has
+   a light face of its own keeps its dark text: a sender's initials, a card's
+   account tag and a contact's location pill. The last two selectors outweigh
+   the accent color of unread table rows, the same blue as the row (input.css). */
+[data-theme="express"] .envelope-active :is(span, p, div, time, svg):not([data-avatar-fallback], .mail-list-card-account, [data-mail-card-field="home"]),
+[data-theme="express"] .mail-list-item > a:is(.envelope-active, [data-mail-selected]) :is(span, p, div, time, svg, [data-thread-toggle]):not([data-avatar-fallback], .mail-list-card-account, [data-mail-card-field="home"]),
+[data-theme="express"] .mail-list-item[data-mail-selected] > a :is(span, p, div, time, svg, [data-thread-toggle]):not([data-avatar-fallback], .mail-list-card-account, [data-mail-card-field="home"]) {
+  color: inherit;
+}
+
+[data-theme="express"] .mail-list-item > a.mail-list-card {
+  --mail-card-pick-edge: var(--xp-select);
+  --mail-card-pick-bar: var(--xp-select);
+}
+
+[data-theme="express"] .mail-list-item > a:focus-visible {
+  outline: 1px dotted var(--foreground);
+  outline-offset: var(--xp-focus-item);
+  box-shadow: none;
+}
+
+[data-theme="express"] :is(.resize-handle, .mail-calendar-grip) {
+  background: var(--xp-face);
+}
+
+/* === SCROLLBARS === */
+
+/* The classic raised thumb in a pale track. Firefox takes only these colors
+   and draws its own plain bar; phones keep the slim bar of the other themes
+   (input.css). */
+[data-theme="express"] {
+  --scrollbar-thumb: var(--xp-face);
+  --scrollbar-thumb-hover: var(--xp-face);
+  --scrollbar-track: color-mix(in srgb, var(--xp-face) 55%, var(--xp-light));
+}
+
+[data-theme="express"] *::-webkit-scrollbar-thumb {
+  border-radius: 0;
+  box-shadow: var(--xp-bevel-out);
+}
+
+[data-theme="express"] *::-webkit-scrollbar-corner {
+  background: var(--xp-face);
+}
+
+/* On desktops the bar is 16px wide, with an arrow button at each end and a
+   track dithered from silver and white pixels. */
+@media (min-width: 1024px) {
+  [data-theme="express"] *::-webkit-scrollbar {
+    width: 16px;
+    height: 16px;
+    background: repeating-conic-gradient(var(--xp-light) 0 25%, var(--xp-face) 0 50%) 0 0 / 2px 2px;
+  }
+
+  /* The thumb fills the bar's width, and stays that size under the mouse. */
+  [data-theme="express"] *::-webkit-scrollbar-thumb {
+    min-width: 16px;
+    min-height: 16px;
+    border-width: 0;
+  }
+
+  [data-theme="express"] *::-webkit-scrollbar-button:single-button {
+    display: block;
+    width: 16px;
+    height: 16px;
+    background: var(--xp-face) center no-repeat;
+    box-shadow: var(--xp-bevel-out);
+  }
+
+  [data-theme="express"] *::-webkit-scrollbar-button:single-button:vertical:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h1v1h1v1h1v1H0V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  }
+
+  [data-theme="express"] *::-webkit-scrollbar-button:single-button:vertical:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='4' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h7v1H6v1H5v1H4v1H3V3H2V2H1V1H0z'/%3E%3C/svg%3E");
+  }
+
+  [data-theme="express"] *::-webkit-scrollbar-button:single-button:horizontal:decrement {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v7H3V6H2V5H1V4H0V3h1V2h1V1h1z'/%3E%3C/svg%3E");
+  }
+
+  [data-theme="express"] *::-webkit-scrollbar-button:single-button:horizontal:increment {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='7' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h1v1h1v1h1v1h1v1H3v1H2v1H1v1H0z'/%3E%3C/svg%3E");
+  }
+
+  /* Pressed, a button is a flat sunken square and its arrow moves with it. */
+  [data-theme="express"] *::-webkit-scrollbar-button:single-button:active {
+    background-position: 6px 7px;
+    box-shadow: inset 0 0 0 1px var(--xp-mid);
+  }
+
+  [data-theme="express"] *::-webkit-scrollbar-button:single-button:vertical:active {
+    background-position: 5px 7px;
+  }
+}
+
+/* Shown only while scrolling (Scrollbars, in Appearance), a bar at rest leaves
+   no track, buttons or bevels behind. The shared rule for this is in a layer,
+   so the track above would win over it. */
+html[data-theme="express"][data-scrollbars="scrolling"] *:not([data-scrollbar-active])::-webkit-scrollbar,
+html[data-theme="express"][data-scrollbars="scrolling"] *:not([data-scrollbar-active])::-webkit-scrollbar-button:single-button {
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-theme="express"][data-scrollbars="scrolling"] *:not([data-scrollbar-active])::-webkit-scrollbar-thumb:not(:hover, :active) {
+  box-shadow: none;
+}
+
+/* === MOVE TO DIALOG === */
+
+/* The chosen folder or label is highlighted like a selected list item. */
+[data-theme="express"] :is([data-mail-move-folder], [data-mail-label-option])[aria-selected="true"] {
+  border-radius: 0;
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+}
+
+/* The folder and label lists are sunken white list boxes on the dialog's
+   silver. */
+[data-theme="express"] :is([data-mail-move-list], [data-mail-label-list]) {
+  border: none;
+  border-radius: 0;
+  background: var(--xp-light);
+  box-shadow: var(--xp-bevel-in);
+  padding: 4px;
+}
+
+/* === DRAGGING MAIL === */
+
+[data-theme="express"] :is(.mail-drag-image-row, .mail-drag-image-stack) {
+  border: 1px solid var(--xp-frame);
+  border-radius: 0;
+  background: var(--xp-light);
+}
+
+[data-theme="express"] .mail-drag-image-row {
+  box-shadow: 2px 2px 0 rgb(0 0 0 / 0.35);
+}
+
+[data-theme="express"] .mail-drag-image-count {
+  border: 1px solid var(--xp-frame);
+  border-radius: 0;
+  background: var(--xp-tip);
+  color: var(--xp-tip-foreground);
+  font-family: var(--xp-font);
+}
+
+/* The folder that will take the dragged mail is selected, as in a tree. */
+[data-theme="express"] aside a[data-mail-drop-active],
+[data-theme="express"] aside [data-sidebar-account-toggle][data-mail-drop-active] {
+  border-radius: 0;
+  background: var(--xp-select);
+  color: var(--xp-select-foreground);
+  box-shadow: none;
+}
+
+[data-theme="express"] [data-mail-label-option] {
+  border-radius: 0;
+}
+
+/* Folder appearance is unavailable until it can preserve Express artwork. */
+[data-theme="express"] [data-sidebar-context-action="folder-appearance"],
+[data-theme="express"] [data-folder-action="folder-appearance"] {
+  display: none !important;
+}
+
+[data-theme="express"] [data-folder-appearance-icon] {
+  color: inherit !important;
+}
+
+[data-theme="express"] [data-folder-custom-icon] {
+  display: none;
+}
+
+[data-theme="express"] [data-folder-customized] > [data-folder-default-icon] {
+  display: inline-flex;
+}
+
+/* Express keeps the original artwork when another theme selected Filled. */
+[data-theme="express"] [data-folder-appearance-icon][data-folder-icon-style] [data-folder-symbol-outline] {
+  display: inline-flex;
+}
+
+[data-theme="express"] [data-folder-appearance-icon][data-folder-icon-style] [data-folder-symbol-filled] {
+  display: none;
+}
+
+[data-theme="express"] [data-virtual-view-appearance-setting] {
+  display: none;
+}
+
+[data-theme="express"] [data-tag-appearance-settings] {
+  display: none;
+}
+
+/* The compose table grid keeps its lines, which menu items otherwise lose. */
+[data-theme="express"] [data-compose-table-grid] [data-compose-table-cell] {
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+[data-theme="express"] [data-compose-table-grid] [data-compose-table-cell]:nth-child(8n) {
+  border-right: none;
+}
+
+[data-theme="express"] [data-compose-table-grid] [data-compose-table-cell]:nth-child(n+57) {
+  border-bottom: none;
+}
+
+[data-theme="express"] [data-compose-table-grid] [data-compose-table-cell][data-active] {
+  border-color: var(--primary);
+}

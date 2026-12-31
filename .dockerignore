@@ -1,0 +1,11 @@
+.git
+.env
+.show-your-work
+data/
+dist/
+kuldeep
+internal_notes/
+assets/css/output.css
+assets/min/
+Dockerfile
+.dockerignore

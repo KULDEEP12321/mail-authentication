@@ -1,0 +1,99 @@
+package views
+
+import (
+	"context"
+	"time"
+
+	"kuldeep/components/icon"
+	"kuldeep/internal/i18n"
+)
+
+// adminValueLabel shows a user's status, role or 2FA value, which the
+// handler sends as a code, in the page's language. The English names are
+// what the handler sent before codes.
+func adminValueLabel(ctx context.Context, value string) string {
+	switch value {
+	case "active", "Active":
+		return i18n.T(ctx, "admin.value.active")
+	case "pending", "Pending":
+		return i18n.T(ctx, "admin.value.pending")
+	case "disabled", "Disabled":
+		return i18n.T(ctx, "admin.value.disabled")
+	case "webmail_user", "Webmail user":
+		return i18n.T(ctx, "admin.value.webmail_user")
+	case "management_admin", "Management administrator":
+		return i18n.T(ctx, "admin.value.management_admin")
+	case "management_user", "Management user":
+		return i18n.T(ctx, "admin.value.management_user")
+	case "legacy", "Legacy mixed account":
+		return i18n.T(ctx, "admin.value.legacy")
+	case "optional", "Optional":
+		return i18n.T(ctx, "admin.value.optional")
+	case "required", "Required":
+		return i18n.T(ctx, "admin.value.required")
+	case "user_choice", "User choice":
+		return i18n.T(ctx, "admin.value.user_choice")
+	case "management_policy", "Management policy":
+		return i18n.T(ctx, "admin.value.management_policy")
+	case "individual_policy", "Individual policy":
+		return i18n.T(ctx, "admin.value.individual_policy")
+	case "instance_policy", "Instance policy":
+		return i18n.T(ctx, "admin.value.instance_policy")
+	case "assigned_policy":
+		return i18n.T(ctx, "admin.value.assigned_policy")
+	case "assigned_policy_passkey":
+		return i18n.T(ctx, "admin.value.assigned_policy_passkey")
+	}
+	return value
+}
+
+templ AdminNavigationLoading() {
+	<div
+		data-admin-navigation-loading
+		class="absolute inset-0 z-50 hidden items-center justify-center bg-background/80 px-6 backdrop-blur-sm"
+		role="status"
+		aria-live="polite"
+		aria-hidden="true"
+	>
+		<div class="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 text-sm font-semibold text-foreground shadow-lg">
+			@icon.LoaderCircle(icon.Props{Class: "size-5 animate-spin text-primary"})
+			<span data-admin-navigation-loading-label>{ i18n.T(ctx, "admin.loading_section") }</span>
+		</div>
+	</div>
+}
+
+func adminPercent(part, total int) int {
+	if total <= 0 {
+		return 0
+	}
+	p := part * 100 / total
+	if p > 100 {
+		return 100
+	}
+	return p
+}
+
+// adminDateTimeZone writes a moment in the server's zone, naming the zone.
+func adminDateTimeZone(ctx context.Context, t time.Time) string {
+	t = t.Local()
+	zone, _ := t.Zone()
+	return i18n.Dates(ctx).DateTime(t) + " " + zone
+}
+
+func adminTime(ctx context.Context, t time.Time) string {
+	if t.IsZero() {
+		return i18n.T(ctx, "admin.never")
+	}
+	return i18n.Dates(ctx).ShortDateTime(t.Local())
+}
+
+func adminPanelTitleClass() string {
+	return "text-sm font-semibold uppercase tracking-wider text-muted-foreground"
+}
+
+func adminError(ctx context.Context, err string) string {
+	if err == "" {
+		return i18n.T(ctx, "admin.no_error")
+	}
+	return err
+}

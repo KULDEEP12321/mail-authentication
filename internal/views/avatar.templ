@@ -1,0 +1,66 @@
+package views
+
+import (
+	"net/url"
+	"strings"
+
+	"kuldeep/internal/models"
+)
+
+func contactAvatarFallbackClass(contact models.Contact, fallbackClass string) string {
+	base := "flex h-full w-full items-center justify-center rounded-full "
+	if contact.AvatarURL != "" {
+		base = "hidden h-full w-full items-center justify-center rounded-full "
+	}
+	return base + fallbackClass
+}
+
+func contactAvatarImageClass(contact models.Contact) string {
+	base := "absolute inset-0 h-full w-full object-cover"
+	switch contact.AvatarSource {
+	case "bimi", "domain_icon":
+		return base + " scale-110"
+	default:
+		return base
+	}
+}
+
+// imageSrc is the address for an img src. templ blocks every address that
+// isn't a web, mail or phone link, which includes the data:image/ addresses
+// of inline contact photos and of the QR codes Kuldeep draws itself. Those are
+// marked safe here; an image can't run script. Any other address still goes
+// through templ's check.
+func imageSrc(rawURL string) templ.SafeURL {
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(rawURL)), "data:image/") {
+		return templ.SafeURL(rawURL)
+	}
+	return templ.URL(rawURL)
+}
+
+// ContactAvatarRenderURL is the address the browser loads a contact's picture
+// from. A photo saved as a web address is downloaded by Kuldeep, so the server
+// it is on never sees the reader's address or browser.
+func ContactAvatarRenderURL(rawURL string) string {
+	rawURL = strings.TrimSpace(rawURL)
+	lower := strings.ToLower(rawURL)
+	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "http://") {
+		return "/api/provider-avatar?url=" + url.QueryEscape(rawURL)
+	}
+	return rawURL
+}
+
+templ ContactAvatar(contact models.Contact, class string, fallbackClass string) {
+	<div class={ "relative overflow-hidden " + class } data-contact-avatar data-avatar-hash={ contact.AvatarHash } data-avatar-email={ contact.Email }>
+		<span class={ contactAvatarFallbackClass(contact, fallbackClass) } data-avatar-fallback>{ contact.Initials }</span>
+		if contact.AvatarURL != "" {
+			<img
+				src={ imageSrc(ContactAvatarRenderURL(contact.AvatarURL)) }
+				alt={ contactDisplay(contact) }
+				decoding="async"
+				data-avatar-image
+				data-avatar-source={ contact.AvatarSource }
+				class={ contactAvatarImageClass(contact) }
+			/>
+		}
+	</div>
+}

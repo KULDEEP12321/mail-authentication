@@ -1,0 +1,30 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kuldeep.fullname" . }}
+  labels:
+    {{- include "kuldeep.labels" . | nindent 4 }}
+data:
+  KULDEEP_ADDR: "0.0.0.0:8090"
+  KULDEEP_DB_PATH: "/data/kuldeep.db"
+  KULDEEP_BASE_URL: {{ required "config.baseUrl is required" .Values.config.baseUrl | quote }}
+  KULDEEP_AUTH_MODE: {{ .Values.config.authMode | quote }}
+  GO_ENV: {{ .Values.config.goEnv | quote }}
+  {{- with .Values.config.timezone }}
+  TZ: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.trustedProxyCidrs }}
+  KULDEEP_TRUSTED_PROXY_CIDRS: {{ . | quote }}
+  {{- end }}
+  {{- with .Values.config.allowedCidrs }}
+  KULDEEP_ALLOWED_CIDRS: {{ . | quote }}
+  {{- end }}
+  {{- if .Values.config.allowInsecureLan }}
+  KULDEEP_ALLOW_INSECURE_LAN: "true"
+  {{- end }}
+  {{- if .Values.config.googleFonts }}
+  KULDEEP_GOOGLE_FONTS: "true"
+  {{- end }}
+  {{- range $key, $value := .Values.config.extraEnv }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

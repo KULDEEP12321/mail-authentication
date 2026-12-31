@@ -1,0 +1,378 @@
+package views
+
+import (
+	"kuldeep/assets"
+	"kuldeep/components"
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/assetver"
+	"kuldeep/internal/googlefonts"
+	"kuldeep/internal/models"
+	"kuldeep/internal/themecolors"
+	"kuldeep/internal/textweight"
+
+	"kuldeep/components/dialog"
+	"kuldeep/components/tooltip"
+)
+
+templ AppIcon() {
+	<link rel="icon" type="image/svg+xml" href={ assetver.URL("/assets/logo.svg") }/>
+	<link rel="manifest" href={ assetver.URL("/assets/manifest.webmanifest") }/>
+}
+
+templ Layout(accounts []models.Account, activeFolder string, emails []models.Email, selectedEmail *models.Email, totalCount int, scrollCount int, windowStart int, uiSettings map[string]string, selectedThread []models.ThreadItem, initialEmailID string, scheduledCount int, filters models.EmailFilters) {
+	<!DOCTYPE html>
+	// The mail list's rows start hidden and fan in once it's set up
+	// (fanInRows in virtual-scroll.js), so a page load animates them too.
+	<html lang={ pageLang(ctx) } class={ themeClass(uiSettings), "mail-list-entering" } data-theme={ themeStyle(uiSettings) } { themeLookAttributes(uiSettings)... }>
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			@ThemeColorsStyle(uiSettings)
+			@I18nScripts()
+			<title>{ i18n.T(ctx, "page.title", "page", i18n.T(ctx, "app.mail")) }</title>
+			@AppIcon()
+			@FontFaces()
+			@SavedPanelSizeStyle()
+			<link rel="stylesheet" href={ assetver.URL("/assets/css/output.css") }/>
+			@AppSidebarResponsiveStyle()
+			<script src={ assetver.URL("/assets/js/actions.js") }></script>
+			@components.Scripts()
+		</head>
+		<body class="bg-background text-foreground antialiased surface-desk" data-ui-settings={ uiSettingsJSON(uiSettings) } data-initial-email-id={ initialEmailID }>
+			<div id="app-shell" class="app-shell flex h-screen overflow-hidden">
+				@MobileTopBar()
+				@Sidebar(accounts, activeFolder, uiSettingGet(uiSettings, "sidebar_width", "256px"), uiSettings, scheduledCount, filters)
+				@ResizeHandle("sidebar")
+				<div id="main-content" class={ mailPaneLayoutClass(uiSettingGet(uiSettings, "mail_pane_layout", "side")) } data-mail-pane-layout={ mailPaneLayout(uiSettingGet(uiSettings, "mail_pane_layout", "side")) }>
+					@MailList(accounts, emails, activeFolder, selectedEmail, totalCount, scrollCount, windowStart, uiSettingGet(uiSettings, "mail_list_width", "50%"), uiSettingGet(uiSettings, "sender_display", "name"), ListViewSetting(ctx, uiSettings, "mail_list_view"), uiSettingGet(uiSettings, "mail_list_navigation", "infinite"), filters)
+					@ResizeHandle("maillist")
+					// selectedEmail may only mark the list row; the reader loads the
+					// message itself.
+					if initialEmailID != "" {
+						@MailViewLoading()
+					} else {
+						@MailView(selectedEmail, selectedThread, uiSettings)
+					}
+					@mailCalendarSidebarSlot(uiSettings)
+				</div>
+			</div>
+			<div id="app-pane-dialogs"></div>
+			@ComposeDialog(accounts)
+			@CalendarLoadingTemplates(accounts, uiSettings)
+			@AppSwitchSidebarTemplates(accounts, uiSettings)
+			@AppSwitchEmptyPaneTemplates()
+			@AppNavigationTemplates(uiSettings)
+			@AppNavigationDialogs()
+			<script src={ assetver.URL("/assets/js/htmx.min.js") }></script>
+			<script src={ assetver.URL("/assets/js/activity.js") }></script>
+			<script src={ assetver.URL("/assets/js/folder-picker.js") }></script>
+			<script src={ assetver.URL("/assets/js/mail-search.js") }></script>
+			<script src={ assetver.URL("/assets/js/virtual-scroll.js") }></script>
+			<script src={ assetver.URL("/assets/js/app.js") }></script>
+			<script src={ assetver.URL("/assets/js/settings-search.js") }></script>
+			<script src={ assetver.URL("/assets/js/settings.js") }></script>
+			<script src={ assetver.URL("/assets/js/mcp-mailboxes.js") }></script>
+			<script src={ assetver.URL("/assets/js/settings-page.js") }></script>
+			<script src={ assetver.URL("/assets/js/ui-settings.js") }></script>
+			<script src={ assetver.URL("/assets/js/resize.js") }></script>
+			@AppNavigationScripts()
+			@AppDialogs()
+		</body>
+	</html>
+}
+
+templ MailSyncProgressDialog() {
+	@dialog.Dialog(dialog.Props{ID: "mail-sync-progress-dialog"}) {
+		@dialog.Content(dialog.ContentProps{Class: "sm:max-w-2xl max-h-[calc(100vh-2rem)]"}) {
+			@dialog.Header() {
+				@dialog.Title() { { i18n.T(ctx, "mail.sync.dialog.title") } }
+				@dialog.Description() {
+					<span class="inline-flex items-center gap-2">
+						<span data-mail-sync-dialog-subtitle>{ i18n.T(ctx, "mail.sync.dialog.waiting") }</span>
+						<button type="button" class="hidden text-xs font-medium text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:pointer-events-none disabled:opacity-60" data-mail-sync-cancel>{ i18n.T(ctx, "common.cancel") }</button>
+					</span>
+				}
+			}
+			<div class="min-h-0 min-w-0 space-y-4">
+				<div class="space-y-2">
+					<div class="flex items-center justify-between gap-3 text-xs font-medium text-muted-foreground">
+						<span data-mail-sync-dialog-summary>{ i18n.T(ctx, "mail.sync.dialog.preparing") }</span>
+						<span data-mail-sync-dialog-percent>0%</span>
+					</div>
+					<div class="h-2 overflow-hidden rounded-full bg-muted">
+						<div class="h-full rounded-full bg-primary transition-all" data-mail-sync-dialog-bar style="width:0%"></div>
+					</div>
+				</div>
+				<div class="min-h-0 space-y-2 overflow-y-auto" style="max-height:min(30rem,calc(100vh - 14rem))" data-mail-sync-dialog-accounts></div>
+			</div>
+			// An account's error, cut to one line, with the full text in a
+			// tooltip. app.js fills a copy for each account that failed.
+			<template data-mail-sync-error-template>
+				<div class="contents" data-mail-sync-error-tip>
+					@tooltip.Tooltip() {
+						<span class="contents" { tooltip.Trigger(ctx)... }>
+							<div class="mt-1 truncate text-xs text-destructive" data-mail-sync-error-text></div>
+						</span>
+						@tooltip.Content(tooltip.ContentProps{Side: tooltip.SideTop, ShowArrow: true, Class: "max-w-80 whitespace-normal break-words px-3 py-2 text-left text-xs leading-relaxed"}) {
+							<span data-mail-sync-error-full></span>
+						}
+					}
+				</div>
+			</template>
+		}
+	}
+}
+
+templ SettingsLayout(accounts []models.Account, syncSettings models.SyncSettings, activeTab string, uiSettings map[string]string, signatureData []models.AccountSignatureData) {
+	<!DOCTYPE html>
+	<html lang={ pageLang(ctx) } class={ themeClass(uiSettings) } data-theme={ themeStyle(uiSettings) } { themeLookAttributes(uiSettings)... }>
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			@ThemeColorsStyle(uiSettings)
+			@I18nScripts()
+			<title>{ i18n.T(ctx, "page.title", "page", i18n.T(ctx, "settings.section.default.title")) }</title>
+			@AppIcon()
+			@FontFaces()
+			@SavedPanelSizeStyle()
+			<link rel="stylesheet" href={ assetver.URL("/assets/css/output.css") }/>
+			@AppSidebarResponsiveStyle()
+			<script src={ assetver.URL("/assets/js/actions.js") }></script>
+			@components.Scripts()
+		</head>
+		<body class="bg-background text-foreground antialiased surface-desk" data-ui-settings={ uiSettingsJSON(uiSettings) }>
+			<div id="app-shell" class="app-shell flex h-screen overflow-hidden">
+				@MobileTopBar()
+				@SettingsSidebar(activeTab, uiSettingGet(uiSettings, "sidebar_width", "256px"))
+				@ResizeHandle("sidebar")
+				<div id="main-content" class="flex flex-1 min-w-0">
+					@SettingsPage(accounts, syncSettings, activeTab, uiSettings, signatureData)
+				</div>
+			</div>
+			@CalendarLoadingTemplates(accounts, uiSettings)
+			@AppSwitchSidebarTemplates(accounts, uiSettings)
+			@AppSwitchEmptyPaneTemplates()
+			@AppNavigationTemplates(uiSettings)
+			<div id="app-pane-dialogs"></div>
+			@SettingsRuntime(accounts)
+			@AppNavigationScripts()
+			@AppDialogs()
+		</body>
+	</html>
+}
+
+templ SettingsRuntime(accounts []models.Account) {
+	@ComposeDialog(accounts)
+	@AppNavigationDialogs()
+	<script src={ assetver.URL("/assets/js/htmx.min.js") }></script>
+	<script src={ assetver.URL("/assets/js/activity.js") }></script>
+	<script src={ assetver.URL("/assets/js/folder-picker.js") }></script>
+	<script src={ assetver.URL("/assets/js/mail-search.js") }></script>
+	<script src={ assetver.URL("/assets/js/virtual-scroll.js") }></script>
+	<script src={ assetver.URL("/assets/js/app.js") }></script>
+	<script src={ assetver.URL("/assets/js/settings-search.js") }></script>
+	<script src={ assetver.URL("/assets/js/settings.js") }></script>
+	<script src={ assetver.URL("/assets/js/mcp-mailboxes.js") }></script>
+	<script src={ assetver.URL("/assets/js/settings-page.js") }></script>
+	<script src={ assetver.URL("/assets/js/ui-settings.js") }></script>
+	<script src={ assetver.URL("/assets/js/resize.js") }></script>
+	<script src={ assetver.URL("/assets/js/diagnostics.js") }></script>
+}
+
+templ MailShell(accounts []models.Account, activeFolder string, emails []models.Email, selectedEmail *models.Email, totalCount int, scrollCount int, uiSettings map[string]string, selectedThread []models.ThreadItem, initialEmailID string, scheduledCount int, filters models.EmailFilters) {
+	<div id="app-shell" class="app-shell flex h-screen overflow-hidden">
+		@MobileTopBar()
+		@Sidebar(accounts, activeFolder, uiSettingGet(uiSettings, "sidebar_width", "256px"), uiSettings, scheduledCount, filters)
+		@ResizeHandle("sidebar")
+		<div id="main-content" class={ mailPaneLayoutClass(uiSettingGet(uiSettings, "mail_pane_layout", "side")) } data-mail-pane-layout={ mailPaneLayout(uiSettingGet(uiSettings, "mail_pane_layout", "side")) }>
+			@MailList(accounts, emails, activeFolder, selectedEmail, totalCount, scrollCount, 0, uiSettingGet(uiSettings, "mail_list_width", "50%"), uiSettingGet(uiSettings, "sender_display", "name"), ListViewSetting(ctx, uiSettings, "mail_list_view"), uiSettingGet(uiSettings, "mail_list_navigation", "infinite"), filters)
+			@ResizeHandle("maillist")
+			if initialEmailID != "" && selectedEmail == nil {
+				@MailViewLoading()
+			} else {
+				@MailView(selectedEmail, selectedThread, uiSettings)
+			}
+			@mailCalendarSidebarSlot(uiSettings)
+		</div>
+	</div>
+}
+
+// The section partials put the sidebar first. A section switch that lands
+// while the panels are still sliding shows the sidebar at once from the start
+// of the response and holds the rest until the slide ends.
+templ MailAppPartial(accounts []models.Account, activeFolder string, emails []models.Email, selectedEmail *models.Email, totalCount int, scrollCount int, uiSettings map[string]string, selectedThread []models.ThreadItem, initialEmailID string, windowStart int, scheduledCount int, filters models.EmailFilters) {
+	@MailSidebarBody(accounts, activeFolder, uiSettings, scheduledCount, filters)
+	<div id="sidebar-sync-controls">
+		@SidebarSyncControls(accounts, "mail")
+	</div>
+	@MailList(accounts, emails, activeFolder, selectedEmail, totalCount, scrollCount, windowStart, uiSettingGet(uiSettings, "mail_list_width", "50%"), uiSettingGet(uiSettings, "sender_display", "name"), ListViewSetting(ctx, uiSettings, "mail_list_view"), uiSettingGet(uiSettings, "mail_list_navigation", "infinite"), filters)
+	if initialEmailID != "" {
+		@MailViewLoading()
+	} else {
+		@MailView(selectedEmail, selectedThread, uiSettings)
+	}
+	@mailCalendarSidebarSlot(uiSettings)
+	<div id="app-pane-dialogs"></div>
+	@ComposeAccountData(accounts)
+}
+
+templ ContactsAppPartial(accounts []models.Account, contacts []models.Contact, selected *models.Contact, selectedProfile *models.ContactProfile, showNew bool, syncQueued bool, filters models.ContactFilters, totalCount int, uiSettings map[string]string) {
+	@ContactsSidebarBody(accounts, "contacts", uiSettings, filters)
+	<div id="sidebar-sync-controls">
+		@SidebarSyncControls(accounts, "contacts")
+	</div>
+	@ContactsListPane(contacts, selected, filters, totalCount, PanelSetting(uiSettings, "contacts", "mail_list_width", "50%"), accounts)
+	@ContactsViewPane(selected, selectedProfile, showNew, syncQueued, accounts)
+	<div id="app-pane-dialogs">
+		@ContactsImportDialog(accounts)
+	</div>
+	@ComposeAccountData(accounts)
+}
+
+templ ContactsLayout(accounts []models.Account, contacts []models.Contact, selected *models.Contact, selectedProfile *models.ContactProfile, showNew bool, syncQueued bool, filters models.ContactFilters, totalCount int, uiSettings map[string]string) {
+	<!DOCTYPE html>
+	<html lang={ pageLang(ctx) } class={ themeClass(uiSettings) } data-theme={ themeStyle(uiSettings) } { themeLookAttributes(uiSettings)... }>
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			@ThemeColorsStyle(uiSettings)
+			@I18nScripts()
+			<title>{ i18n.T(ctx, "page.title", "page", i18n.T(ctx, "contacts.title")) }</title>
+			@AppIcon()
+			@FontFaces()
+			@SavedPanelSizeStyle()
+			<link rel="stylesheet" href={ assetver.URL("/assets/css/output.css") }/>
+			@AppSidebarResponsiveStyle()
+			<script src={ assetver.URL("/assets/js/actions.js") }></script>
+			@components.Scripts()
+		</head>
+			<body class="bg-background text-foreground antialiased surface-desk" data-ui-settings={ uiSettingsJSON(uiSettings) }>
+				@ContactsShell(accounts, contacts, selected, selectedProfile, showNew, syncQueued, filters, totalCount, uiSettings)
+				<div id="app-pane-dialogs">
+					@ContactsImportDialog(accounts)
+				</div>
+				@ComposeDialog(accounts)
+			@CalendarLoadingTemplates(accounts, uiSettings)
+			@AppSwitchSidebarTemplates(accounts, uiSettings)
+			@AppSwitchEmptyPaneTemplates()
+			@AppNavigationTemplates(uiSettings)
+			@AppNavigationDialogs()
+			<script src={ assetver.URL("/assets/js/htmx.min.js") }></script>
+			<script src={ assetver.URL("/assets/js/activity.js") }></script>
+			<script src={ assetver.URL("/assets/js/folder-picker.js") }></script>
+			<script src={ assetver.URL("/assets/js/mail-search.js") }></script>
+			<script src={ assetver.URL("/assets/js/virtual-scroll.js") }></script>
+			<script src={ assetver.URL("/assets/js/app.js") }></script>
+			<script src={ assetver.URL("/assets/js/settings-search.js") }></script>
+			<script src={ assetver.URL("/assets/js/settings.js") }></script>
+			<script src={ assetver.URL("/assets/js/mcp-mailboxes.js") }></script>
+			<script src={ assetver.URL("/assets/js/settings-page.js") }></script>
+			<script src={ assetver.URL("/assets/js/ui-settings.js") }></script>
+			<script src={ assetver.URL("/assets/js/resize.js") }></script>
+			@AppNavigationScripts()
+			@AppDialogs()
+		</body>
+	</html>
+}
+
+templ AppSidebarResponsiveStyle() {
+	<style>
+		html.js [data-hydrate-dropin] .mail-list-item {
+			opacity: 0;
+			transform: translateY(-8px) scale(.985);
+		}
+		[data-app-sidebar] { container-type: inline-size; }
+		.sidebar-app-nav-item { transition: color 200ms ease, padding 200ms ease, gap 200ms ease; }
+		.sidebar-app-nav-label {
+			display: inline-block;
+			max-width: 4.75rem;
+			overflow: hidden;
+			opacity: 1;
+			transform: translateX(0);
+			transition: max-width 200ms ease, opacity 160ms ease, transform 200ms ease;
+		}
+		@container (max-width: 230px) {
+			.sidebar-app-nav-item { gap: 0; padding-inline: .25rem; }
+			.sidebar-app-nav-label {
+				max-width: 0;
+				opacity: 0;
+				transform: translateX(-.25rem);
+			}
+		}
+	</style>
+}
+
+templ ContactsShell(accounts []models.Account, contacts []models.Contact, selected *models.Contact, selectedProfile *models.ContactProfile, showNew bool, syncQueued bool, filters models.ContactFilters, totalCount int, uiSettings map[string]string) {
+	<div id="app-shell" class="app-shell flex h-screen overflow-hidden">
+		@MobileTopBar()
+		@ContactsSidebar(accounts, "contacts", PanelSetting(uiSettings, "contacts", "sidebar_width", "256px"), uiSettings, filters)
+		@ResizeHandle("sidebar")
+		@ContactsPage(contacts, selected, selectedProfile, showNew, syncQueued, filters, totalCount, uiSettings, accounts)
+	</div>
+}
+
+templ ResizeHandle(panel string) {
+	<div
+		class="resize-handle"
+		data-panel={ panel }
+		draggable="false"
+	></div>
+}
+
+// ThemeColorsStyle paints the installed app before external scripts and styles
+// load. The Settings editor can replace the palette blocks in place.
+templ ThemeColorsStyle(uiSettings map[string]string) {
+	{{ customCSS := customThemeCSS(uiSettings) }}
+	{{ scheme, tint := appLaunchTheme(uiSettings, customCSS) }}
+	<meta name="color-scheme" content={ scheme }/>
+	<meta name="theme-color" content={ tint } media="(display-mode: standalone)"/>
+	@templ.Raw(`<style media="(display-mode: standalone)">` + assets.ThemeBackgrounds + `</style>`)
+	// The Custom theme's palette comes before its hand edits so they win.
+	@templ.Raw(`<style data-custom-theme>` + customCSS + `</style>`)
+	// The chosen fonts follow, for every style but Express.
+	@templ.Raw(`<style data-font-choice>` + googlefonts.ChoiceCSS(uiSettingGet(uiSettings, googlefonts.BodySetting, ""), uiSettingGet(uiSettings, googlefonts.HeadingSetting, "")) + `</style>`)
+	// The text weights' steps, which input.css adds to each role's weights.
+	@templ.Raw(`<style data-text-weights>` + textweight.CSS(func(key string) string { return uiSettingGet(uiSettings, key, "") }) + `</style>`)
+	for _, style := range themecolors.Styles {
+		@templ.Raw(`<style data-theme-colors="` + style + `">` + themeColorsCSS(uiSettings, style) + `</style>`)
+	}
+	<script defer src={ assetver.URL("/assets/js/app-theme.js") }></script>
+}
+
+templ SavedPanelSizeStyle() {
+	<script src={ assetver.URL("/assets/js/saved-panel-size.js") }></script>
+}
+
+templ FolderPartial(accounts []models.Account, emails []models.Email, activeFolder string, selectedEmail *models.Email, totalCount int, scrollCount int, selectedThread []models.ThreadItem, uiSettings map[string]string, filters models.EmailFilters) {
+	@MailList(accounts, emails, activeFolder, selectedEmail, totalCount, scrollCount, 0, uiSettingGet(uiSettings, "mail_list_width", "50%"), uiSettingGet(uiSettings, "sender_display", "name"), ListViewSetting(ctx, uiSettings, "mail_list_view"), uiSettingGet(uiSettings, "mail_list_navigation", "infinite"), filters)
+	<div id="mail-view" class="hidden lg:flex flex-1 flex-col min-w-0 bg-background surface-desk" data-mail-reader hx-swap-oob="true">
+		if selectedEmail != nil {
+			@MailViewContent(selectedEmail, selectedThread, uiSettings)
+		} else {
+			@MailViewEmpty()
+		}
+	</div>
+}
+
+templ MailContentPartial(accounts []models.Account, emails []models.Email, activeFolder string, selectedEmail *models.Email, totalCount int, scrollCount int, selectedThread []models.ThreadItem, uiSettings map[string]string, initialEmailID string, windowStart int, filters models.EmailFilters) {
+	<div id="main-content" class={ mailPaneLayoutClass(uiSettingGet(uiSettings, "mail_pane_layout", "side")) } data-mail-pane-layout={ mailPaneLayout(uiSettingGet(uiSettings, "mail_pane_layout", "side")) }>
+		@MailList(accounts, emails, activeFolder, selectedEmail, totalCount, scrollCount, windowStart, uiSettingGet(uiSettings, "mail_list_width", "50%"), uiSettingGet(uiSettings, "sender_display", "name"), ListViewSetting(ctx, uiSettings, "mail_list_view"), uiSettingGet(uiSettings, "mail_list_navigation", "infinite"), filters)
+		@ResizeHandle("maillist")
+		if initialEmailID != "" {
+			@MailViewLoading()
+		} else {
+			@MailView(selectedEmail, selectedThread, uiSettings)
+		}
+		@mailCalendarSidebarSlot(uiSettings)
+	</div>
+}
+
+templ MailCardLayoutScript() {
+	<script src={ assetver.URL("/assets/js/mail-card-layout.js") }></script>
+}
+
+templ SettingsPartial(accounts []models.Account, syncSettings models.SyncSettings, activeTab string, uiSettings map[string]string, signatureData []models.AccountSignatureData) {
+	<div id="main-content" class="flex flex-1 min-w-0">
+		@SettingsPage(accounts, syncSettings, activeTab, uiSettings, signatureData)
+	</div>
+}

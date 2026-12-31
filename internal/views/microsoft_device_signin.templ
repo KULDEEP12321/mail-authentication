@@ -1,0 +1,86 @@
+package views
+
+import (
+	"kuldeep/components"
+	"strconv"
+	"time"
+
+	"kuldeep/components/button"
+	"kuldeep/components/copybutton"
+	"kuldeep/components/icon"
+	"kuldeep/internal/assetver"
+	"kuldeep/internal/i18n"
+)
+
+type MicrosoftDeviceSignInData struct {
+	UserCode        string
+	VerificationURI string
+	State           string
+	PollPath        string
+	PollCSRF        string
+	PollInterval    time.Duration
+	ExpiresAt       time.Time
+}
+
+templ MicrosoftDeviceSignInPage(data MicrosoftDeviceSignInData) {
+	<!DOCTYPE html>
+	<html lang={ pageLang(ctx) } class="dark" data-theme="classic">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			@I18nScripts()
+			<title>{ i18n.T(ctx, "signin.title.device") }</title>
+			@AppIcon()
+			<link rel="stylesheet" href={ assetver.URL("/assets/css/output.css") }/>
+			<script src={ assetver.URL("/assets/js/microsoft-device-signin.js") } defer></script>
+			@components.Scripts()
+		</head>
+		<body class="bg-background text-foreground antialiased surface-desk">
+			<main class="min-h-screen flex items-center justify-center p-4">
+				<div
+					id="microsoft-device-signin"
+					class="w-full max-w-sm space-y-6"
+					data-poll-path={ data.PollPath }
+					data-poll-csrf={ data.PollCSRF }
+					data-state={ data.State }
+					data-interval-ms={ strconv.FormatInt(data.PollInterval.Milliseconds(), 10) }
+					data-expires-at-ms={ strconv.FormatInt(data.ExpiresAt.UnixMilli(), 10) }
+				>
+					<div class="flex items-start gap-3">
+						@AccountProviderIcon("outlook", "size-6 shrink-0 mt-1")
+						<div>
+							<h1 class="text-2xl font-bold">{ i18n.T(ctx, "signin.device.title") }</h1>
+							<p class="mt-2 text-sm text-muted-foreground">{ i18n.T(ctx, "signin.device.description") }</p>
+						</div>
+					</div>
+					<ol class="space-y-5">
+						<li class="space-y-2">
+							<p class="text-sm font-semibold">{ i18n.T(ctx, "signin.device.step_copy") }</p>
+							<div class="relative flex items-center justify-center rounded-lg border border-border bg-accent/50 px-12 py-4">
+								<span id="microsoft-device-code" class="font-mono text-2xl font-semibold tracking-[0.35em] pl-[0.35em] select-all">{ data.UserCode }</span>
+								<div class="absolute right-2 top-1/2 -translate-y-1/2">
+									@copybutton.CopyButton(copybutton.Props{TargetID: "microsoft-device-code", Attrs: templ.Attributes{"aria-label": i18n.T(ctx, "signin.device.copy")}})
+								</div>
+							</div>
+						</li>
+						<li class="space-y-2">
+							<p class="text-sm font-semibold">{ i18n.T(ctx, "signin.device.step_paste") }</p>
+							@button.Button(button.Props{Href: data.VerificationURI, Target: "_blank", Class: "w-full", Attributes: templ.Attributes{"rel": "noopener noreferrer", "data-device-signin-open": true}}) {
+								{ i18n.T(ctx, "signin.device.open") }
+								@icon.ExternalLink(icon.Props{Class: "size-4"})
+							}
+							<p class="text-xs text-muted-foreground break-words">{ i18n.T(ctx, "signin.device.or_go", "url", data.VerificationURI) }</p>
+						</li>
+					</ol>
+					<p id="microsoft-device-status" role="status" aria-live="polite" class="flex items-center gap-2 text-sm text-muted-foreground">
+						@icon.LoaderCircle(icon.Props{Class: "size-4 animate-spin"})
+						<span data-status-text>{ i18n.T(ctx, "signin.device.waiting") }</span>
+					</p>
+					@button.Button(button.Props{Href: "/settings/accounts", Variant: button.VariantOutline, Class: "w-full"}) {
+						{ i18n.T(ctx, "common.cancel") }
+					}
+				</div>
+			</main>
+		</body>
+	</html>
+}

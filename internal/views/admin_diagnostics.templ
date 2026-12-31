@@ -1,0 +1,229 @@
+package views
+
+import (
+	"context"
+	"net/url"
+	"strings"
+
+	"kuldeep/components/combobox"
+	switchcomp "kuldeep/components/switch"
+	"kuldeep/internal/i18n"
+	"kuldeep/internal/models"
+	"kuldeep/internal/storage"
+)
+
+func adminScopeURL(path string, scope models.AdminWebmailScope) string {
+	if strings.TrimSpace(scope.SelectedUserID) == "" {
+		return path
+	}
+	return path + "?user_id=" + url.QueryEscape(scope.SelectedUserID)
+}
+
+func adminScopeDescription(ctx context.Context, scope models.AdminWebmailScope) string {
+	if scope.SelectedUsername == "" {
+		return i18n.T(ctx, "admin.scope.all")
+	}
+	return i18n.T(ctx, "admin.scope.user", "username", scope.SelectedUsername)
+}
+
+// adminWebmailScopeUser is a person in the scope picker: their username,
+// and their account's state when it isn't active.
+templ adminWebmailScopeUser(user models.AdminWebmailUserOption) {
+	{ user.Username }
+	if user.Status != "active" {
+		<span class="ml-1 text-xs text-muted-foreground">({ adminValueLabel(ctx, user.Status) })</span>
+	}
+}
+
+// adminWebmailScopePicker chooses everyone or one webmail user. Its form
+// shows the page for the choice as soon as it changes (admin.js).
+templ adminWebmailScopePicker(scope models.AdminWebmailScope) {
+	@combobox.Combobox(combobox.Props{Name: "user_id", DefaultValue: scope.SelectedUserID, Items: []combobox.ItemData{{Value: "", Label: i18n.T(ctx, "admin.scope.all_accounts")}}, InputAttributes: templ.Attributes{"data-admin-webmail-scope": ""}}) {
+		@combobox.SelectTrigger(combobox.SelectTriggerProps{Class: "bg-background", Attributes: templ.Attributes{"aria-label": i18n.T(ctx, "admin.scope.label")}}) {
+			{{ chosen := false }}
+			for _, user := range scope.Users {
+				if user.ID == scope.SelectedUserID && scope.SelectedUserID != "" {
+					{{ chosen = true }}
+					@adminWebmailScopeUser(user)
+				}
+			}
+			if !chosen {
+				{ i18n.T(ctx, "admin.scope.all_accounts") }
+			}
+		}
+		@combobox.Content() {
+			@combobox.Search(combobox.SearchProps{Placeholder: i18n.T(ctx, "admin.scope.search")})
+			@combobox.List() {
+				@combobox.Item(combobox.ItemProps{Value: ""}) {
+					{ i18n.T(ctx, "admin.scope.all_accounts") }
+				}
+				for _, user := range scope.Users {
+					@combobox.Item(combobox.ItemProps{Value: user.ID}) {
+						@adminWebmailScopeUser(user)
+					}
+				}
+			}
+		}
+	}
+}
+
+// adminDiagnosticsBar opens a diagnostics page's content: the person the
+// page is about, and what its figures cover. note is that line, the
+// scope's own description when empty. An owner seeing their own data gets
+// the line alone.
+templ adminDiagnosticsBar(scope models.AdminWebmailScope, path, note string) {
+	if note == "" {
+		{{ note = adminScopeDescription(ctx, scope) }}
+	}
+	<div class="mt-6 flex flex-col gap-3 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:gap-4" data-admin-diagnostics-bar>
+		if !scope.Owner {
+			<form method="get" action={ path } class="w-full shrink-0 sm:w-72" role="search" data-admin-webmail-scope-form>
+				@adminWebmailScopePicker(scope)
+			</form>
+		}
+		<p class="min-w-0 text-xs leading-relaxed text-muted-foreground" data-admin-diagnostics-note>{ note }</p>
+	</div>
+}
+
+// AdminDiagnosticsEveryone is a diagnostics page's view of everyone from
+// the health snapshots, on an install where each person has their own
+// store: the totals, the people who need a look most, and how many more
+// there are.
+type AdminDiagnosticsEveryone struct {
+	Summary storage.UserHealthSummary
+	People  []storage.UserHealthPerson
+	More    int
+}
+
+// AdminDiagnosticsPeopleLimit is how many people a view of everyone lists.
+const AdminDiagnosticsPeopleLimit = 20
+
+// adminSnapshotsNote says how fresh a view of everyone is, or "" for a
+// page showing data read now, whose bar describes its scope instead.
+func adminSnapshotsNote(ctx context.Context, everyone *AdminDiagnosticsEveryone) string {
+	if everyone == nil {
+		return ""
+	}
+	if at := everyone.Summary.OldestCollectedAt; at != nil {
+		return i18n.T(ctx, "admin.diagnostics.snapshots", "time", adminTime(ctx, *at))
+	}
+	return i18n.T(ctx, "admin.diagnostics.snapshots_none")
+}
+
+// adminDiagnosticsPeople lists the people who need a look, each leading to
+// their own view of the page at path, with badges saying why; empty says
+// there's nobody.
+templ adminDiagnosticsPeople(everyone AdminDiagnosticsEveryone, path, empty string, badges func(storage.UserHealthPerson) templ.Component) {
+	@adminSection(adminSectionProps{ID: "admin-diagnostics-people", Title: i18n.T(ctx, "admin.diagnostics.people"), Aside: adminSectionNote(i18n.T(ctx, "admin.diagnostics.people_detail"))}) {
+		if len(everyone.People) == 0 {
+			@adminEmptyState(empty)
+		} else {
+			<ul class="divide-y divide-border" data-admin-diagnostics-people>
+				for _, person := range everyone.People {
+					<li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3" data-admin-diagnostics-person={ person.UserID }>
+						<a href={ templ.SafeURL(adminScopeURL(path, models.AdminWebmailScope{SelectedUserID: person.UserID})) } class="min-w-0 truncate text-sm font-medium text-foreground hover:text-primary hover:underline">{ person.Username }</a>
+						<div class="flex flex-wrap gap-2">
+							@badges(person)
+						</div>
+					</li>
+				}
+			</ul>
+			if everyone.More > 0 {
+				<p class="border-t border-border px-4 py-3 text-xs text-muted-foreground" data-admin-diagnostics-people-more>{ i18n.N(ctx, "admin.diagnostics.people_more", everyone.More, "count", i18n.Number(ctx, everyone.More)) }</p>
+			}
+		}
+	}
+}
+
+templ AdminTableUpdateControls() {
+	<div class="flex shrink-0 items-center gap-2">
+		<span class="text-xs font-semibold text-muted-foreground">{ i18n.T(ctx, "admin.live_updates") }</span>
+		@switchcomp.Switch(switchcomp.Props{DefaultChecked: true, Class: "avatar-live-switch", Attributes: templ.Attributes{"data-avatar-table-live": ""}})
+		<button type="button" class="avatar-table-refresh rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50" data-avatar-table-refresh disabled>
+			{ i18n.T(ctx, "admin.manual_refresh") }
+		</button>
+	</div>
+}
+
+templ AdminMetric(key string, label string, value int) {
+	<div class="rounded-lg border border-border bg-background/45 px-3 py-3 transition-colors duration-300" data-admin-metric={ key }>
+		<div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{ label }</div>
+		<div class="mt-1 text-xl font-bold tabular-nums text-foreground" data-admin-metric-value>{ i18n.Number(ctx, value) }</div>
+	</div>
+}
+
+templ AdminCompactMetric(key string, label string, value int) {
+	<div class="flex items-center justify-between gap-3 rounded-lg px-2 py-1 transition-colors duration-300" data-admin-metric={ key }>
+		<div class="text-sm text-muted-foreground">{ label }</div>
+		<div class="text-sm font-semibold tabular-nums text-foreground" data-admin-metric-value>{ i18n.Number(ctx, value) }</div>
+	</div>
+}
+
+templ AdminCompactDetail(key string, label string, value string) {
+	<div class="flex items-center justify-between gap-3 rounded-lg px-2 py-1 transition-colors duration-300" data-admin-detail={ key }>
+		<div class="text-sm text-muted-foreground">{ label }</div>
+		<div class="max-w-40 truncate text-right text-sm font-semibold text-foreground" data-admin-detail-value>{ value }</div>
+	</div>
+}
+
+templ AdminErrorDetail(key string, label string, value string) {
+	<div class="space-y-1" data-admin-detail={ key }>
+		<div class="text-sm text-muted-foreground">{ label }</div>
+		<div class="line-clamp-3 break-words text-sm font-semibold text-foreground" data-admin-detail-value>{ value }</div>
+	</div>
+}
+
+templ AdminInlineMetric(key string, label string, value int) {
+	<div class="rounded-md border border-border bg-card px-2.5 py-1.5 transition-colors duration-300" data-admin-metric={ key }>
+		<div class="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{ label }</div>
+		<div class="text-sm font-bold tabular-nums text-foreground" data-admin-metric-value>{ i18n.Number(ctx, value) }</div>
+	</div>
+}
+
+templ AdminDetail(key string, label string, value string) {
+	<div class="rounded-lg border border-border bg-background/35 px-3 py-3 min-w-0" data-admin-detail={ key }>
+		<div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{ label }</div>
+		<div class="mt-1 truncate text-sm font-medium text-foreground" data-admin-detail-value>{ value }</div>
+	</div>
+}
+
+// adminDiagnosticsPageProps is a diagnostics page: its title, what it
+// shows, whose data it shows (and, in the console, where choosing someone
+// else goes), and its buttons.
+type adminDiagnosticsPageProps struct {
+	Title       string
+	Description string
+	Scope       models.AdminWebmailScope
+	ScopePath   string
+	Actions     templ.Component
+	// Note says what the figures cover, in the bar; the scope's own
+	// description when empty.
+	Note string
+}
+
+// adminDiagnosticsPage frames a diagnostics page. In the console it has a
+// header with its buttons, then a bar with the choice of whose data to
+// show; in an
+// owner's Settings, Settings draws the title and the buttons open the page.
+templ adminDiagnosticsPage(p adminDiagnosticsPageProps) {
+	if p.Scope.Owner {
+		if p.Actions != nil {
+			<div class="mb-5 flex flex-wrap items-center justify-end gap-2" data-diagnostics-actions>
+				@p.Actions
+			</div>
+		}
+		{ children... }
+	} else {
+		<div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+			<div class="flex-1 overflow-y-auto">
+				<div class="max-w-6xl px-6 py-8 lg:px-8 lg:py-10">
+					@adminPageHeader(adminPageHeaderProps{Title: p.Title, Description: p.Description, Actions: p.Actions})
+					@adminDiagnosticsBar(p.Scope, p.ScopePath, p.Note)
+					<div class="mt-6">
+						{ children... }
+					</div>
+				</div>
+			</div>
+		</div>
+	}
+}
