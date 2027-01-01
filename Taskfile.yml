@@ -36,11 +36,8 @@ tasks:
 
   build:
     desc: Build for production
-    deps:
-      - generate
     cmds:
-      - mkdir -p ./dist
-      - go build -o ./dist/kuldeep .
+      - task: release
 
   release:
     desc: Build a self-contained release binary with embedded assets

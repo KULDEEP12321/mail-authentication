@@ -1369,6 +1369,12 @@ templ SidebarFolderIcon(iconName string) {
 
 templ SidebarFooter() {
 	<div class="px-4 py-3 border-t border-sidebar-border">
+		if auth.InstanceMode(ctx)==auth.ModePersonal {
+			<a href="/assistant" class="mb-1 flex items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-sidebar-foreground hover:bg-sidebar-accent/60">
+                @icon.BotMessageSquare(icon.Props{Class: "size-4"})
+                <span>{ i18n.T(ctx, "assistant.title") }</span>
+            </a>
+		}
 		<div class="flex items-center gap-1.5">
 			<a
 				href="/settings/accounts"

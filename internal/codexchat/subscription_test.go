@@ -12,13 +12,16 @@ func TestSubscriptionAllowsOnlyIncludedPersonalUsage(t *testing.T) {
 		name, wire string
 		want       bool
 	}{
-		{"included", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, true},
-		{"no remaining allowance", `{"ordinaryUsageAllowed":false,"rateLimits":{"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
-		{"no provider decision", `{"rateLimits":{"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
-		{"full usage window", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"pro","primary":{"usedPercent":100},"credits":{"hasCredits":false,"unlimited":false}}}`, false},
-		{"unknown credits", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"pro"}}`, false},
-		{"available credits", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"plus","credits":{"hasCredits":true,"unlimited":false}}}`, false},
-		{"metered workspace", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"self_serve_business_usage_based","credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"included", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, true},
+		{"missing cap", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"unlimited cap", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"unlimited"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"positive cap", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"1"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"no remaining allowance", `{"ordinaryUsageAllowed":false,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"no provider decision", `{"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"full usage window", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"pro","primary":{"usedPercent":100},"credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"unknown credits", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"pro"}}`, false},
+		{"available credits", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"plus","credits":{"hasCredits":true,"unlimited":false}}}`, false},
+		{"metered workspace", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"self_serve_business_usage_based","credits":{"hasCredits":false,"unlimited":false}}}`, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			var limits codexchat.Allowance

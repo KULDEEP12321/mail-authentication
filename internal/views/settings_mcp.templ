@@ -35,13 +35,14 @@ templ MCPSettingsPanel(data MCPSettingsData) {
 			<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "settings.mcp.not_allowed") }</p>
 		} else {
 			if data.PersonalChat {
-				<div class="settings-row flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between" data-setting-anchor="mail-assistant">
+				<div class="settings-row flex flex-col gap-4 rounded-lg border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between" data-setting-anchor="mail-assistant">
 					<div>
 						<h4 class="text-sm font-medium text-foreground">{ i18n.T(ctx,"assistant.title") }</h4>
 						<p class="text-xs text-muted-foreground mt-1">{ i18n.T(ctx,"assistant.choose") }</p>
 					</div>
-					@button.Button(button.Props{Href: "/assistant", Variant: button.VariantOutline}) {
-						{ i18n.T(ctx, "common.continue") }
+					@button.Button(button.Props{Href: "/assistant"}) {
+						@icon.MessageSquare(icon.Props{})
+						{ i18n.T(ctx,"assistant.open") }
 					}
 				</div>
 			}
@@ -64,7 +65,7 @@ templ MCPSettingsPanel(data MCPSettingsData) {
 					<p class="text-xs text-muted-foreground mt-1">{ i18n.T(ctx, "settings.mcp.apps_description") }</p>
 				</div>
 				if len(data.Grants) == 0 {
-					<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "settings.mcp.no_apps") }</p>
+					<p class="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">{ i18n.T(ctx, "settings.mcp.no_apps") }</p>
 				} else {
 					<ul class="divide-y divide-border/60 rounded-md border border-border/60">
 						for _, grant := range data.Grants {
@@ -111,7 +112,7 @@ templ MCPSettingsPanel(data MCPSettingsData) {
 					</div>
 				</div>
 				if len(data.Tokens) == 0 {
-					<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "settings.mcp.no_tokens") }</p>
+					<p class="rounded-md border border-dashed px-3 py-2 text-sm text-muted-foreground">{ i18n.T(ctx, "settings.mcp.no_tokens") }</p>
 				} else {
 					<ul class="divide-y divide-border/60 rounded-md border border-border/60">
 						for _, token := range data.Tokens {

@@ -4,6 +4,8 @@ import (
 	"kuldeep/components"
 	"kuldeep/components/button"
 	"kuldeep/components/checkbox"
+	"kuldeep/components/copybutton"
+	"kuldeep/components/icon"
 	"kuldeep/components/textarea"
 	"kuldeep/internal/assetver"
 	"kuldeep/internal/auth"
@@ -37,58 +39,108 @@ templ ChatPage(d ChatPageData) {
 			@components.Scripts()
 		</head>
 		<body class="bg-background text-foreground">
-			<main class="mx-auto max-w-3xl space-y-6 p-6">
-				<nav><a class="underline" href="/">{ i18n.T(ctx,"assistant.inbox") }</a></nav>
-				<h1 class="text-2xl font-semibold">{ i18n.T(ctx,"assistant.title") }</h1>
-				if d.Notice!="" {
-					<p role="status">{ i18n.T(ctx,d.Notice) }</p>
-				}
-				if d.Subscription.Email!="" {
-					<p>{ i18n.T(ctx,"assistant.chatgpt_account","email",d.Subscription.Email) }</p>
-				}
-				if d.NeedLogin || (d.Path=="" && d.Login.UserCode=="") {
-					<form method="post" action="/assistant/connect">
-						<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/assistant/connect") }/>
-						@button.Button(button.Props{Type: button.TypeSubmit}) {
-							{ i18n.T(ctx,"assistant.login") }
-						}
-					</form>
-				}
-				if d.Login.UserCode!="" {
-					<a href={ templ.SafeURL(d.Login.VerificationURL) } target="_blank" rel="noopener noreferrer" class="underline">{ i18n.T(ctx,"assistant.login") }</a>
-					<p><code>{ d.Login.UserCode }</code></p>
-					<a href="/assistant" class="underline">{ i18n.T(ctx,"assistant.continue") }</a>
-				} else if !d.NeedLogin && d.Path=="" {
-					<p>{ i18n.T(ctx,"assistant.choose") }</p>
-					for _,a:=range d.Accounts {
-						<p><a class="underline" href={ templ.SafeURL("/assistant/" + url.PathEscape(a.ID)) }>{ a.Name } · { a.Email }</a></p>
+			<header class="border-b bg-sidebar text-sidebar-foreground">
+				<nav class="mx-auto flex max-w-5xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+					<a href="/" class="flex items-center gap-2 font-serif text-xl font-semibold"><img src="/assets/logo.svg" alt="" class="size-7"/>{ i18n.T(ctx,"settings.notifications.title.kuldeep") }</a>
+					@button.Button(button.Props{Href: "/", Variant: button.VariantOutline, Size: button.SizeSm}) {
+						@icon.ArrowLeft(icon.Props{})
+						{ i18n.T(ctx,"assistant.inbox") }
 					}
-					if len(d.Accounts)==0 {
-						<a href="/settings/accounts" class="underline">{ i18n.T(ctx,"settings.accounts.title") }</a>
+				</nav>
+			</header>
+			<main class="mx-auto grid max-w-5xl items-start gap-6 px-4 py-6 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:py-10">
+				<aside class="flex min-w-0 flex-col items-start gap-3">
+					<span class="inline-flex size-10 items-center justify-center rounded-lg border bg-card text-primary">@icon.BotMessageSquare(icon.Props{Class: "size-5"})</span>
+					<h1 class="font-serif text-3xl font-semibold">{ i18n.T(ctx,"assistant.title") }</h1>
+					if d.Subscription.Email!="" {
+						<p class="break-all text-sm text-muted-foreground">{ i18n.T(ctx,"assistant.chatgpt_account","email",d.Subscription.Email) }</p>
 					}
-				} else if !d.NeedLogin {
-					<a href="/assistant" class="underline">{ d.Name } · { d.Email }</a>
-					<section aria-live="polite" class="space-y-3">
-						for _,m:=range d.Messages {
-							<article class="rounded-lg border bg-card p-4"><strong>{ i18n.T(ctx,"assistant."+m.Role) }</strong><p class="whitespace-pre-wrap">{ m.Text }</p></article>
+					if !d.NeedLogin && d.Path=="" && d.Subscription.Email!="" {
+						@chatLoginButton(true)
+					}
+				</aside>
+				<div class="settings-card flex min-w-0 flex-col gap-5 rounded-lg border bg-card p-5 text-card-foreground sm:p-6">
+					if d.Notice!="" {
+						<p role="status" class="rounded-md border bg-muted p-3 text-sm">{ i18n.T(ctx,d.Notice) }</p>
+					}
+					if d.NeedLogin {
+						<h2 class="text-lg font-semibold">{ i18n.T(ctx,"assistant.login") }</h2>
+						@chatLoginButton(false)
+					}
+					if d.Login.UserCode!="" {
+						<h2 class="text-lg font-semibold">{ i18n.T(ctx,"assistant.login") }</h2>
+						<p class="text-sm text-muted-foreground">{ i18n.T(ctx,"assistant.code_help") }</p>
+						<div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted p-4">
+							<code class="font-mono text-xl font-semibold tracking-wider">{ d.Login.UserCode }</code>
+							@copybutton.CopyButton(copybutton.Props{Value: d.Login.UserCode, Label: i18n.T(ctx, "signin.device.copy")})
+						</div>
+						<div class="flex flex-wrap gap-2">
+							@button.Button(button.Props{Href: d.Login.VerificationURL, Target: "_blank", Attributes: templ.Attributes{"rel": "noopener noreferrer"}}) {
+								{ i18n.T(ctx,"assistant.login") }
+								@icon.ExternalLink(icon.Props{})
+							}
+							@button.Button(button.Props{Href: "/assistant", Variant: button.VariantOutline}) {
+								{ i18n.T(ctx,"assistant.continue") }
+							}
+						</div>
+					} else if !d.NeedLogin && d.Subscription.Email!="" && d.Path=="" {
+						<h2 class="text-base font-semibold">{ i18n.T(ctx,"assistant.choose") }</h2>
+						for _,a:=range d.Accounts {
+							<a class="flex items-center gap-3 rounded-lg border p-4 hover:bg-accent focus-visible:ring-2" href={ templ.SafeURL("/assistant/" + url.PathEscape(a.ID)) }>@icon.Mail(icon.Props{Class: "size-5 text-primary"})<span class="flex min-w-0 flex-1 flex-col"><strong class="truncate text-sm">{ a.Name }</strong><span class="break-all text-sm text-muted-foreground">{ a.Email }</span></span>@icon.ChevronRight(icon.Props{Class: "size-4"})</a>
 						}
-					</section>
-					<form method="post" action={ templ.SafeURL(d.Path) } class="space-y-4">
-						<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
-						<input type="hidden" name="revision" value={ d.Revision }/>
-						if !d.Confirmed {
-							<input type="hidden" name="billing_account" value={ d.Subscription.ID }/>
-							@checkbox.Checkbox(checkbox.Props{ID: "included-only", Name: "included_only", Value: "yes", Required: true})
-							<label for="included-only">{ i18n.T(ctx,"assistant.billing") }</label>
+						if len(d.Accounts)==0 {
+							<a href="/settings/accounts" class="underline">{ i18n.T(ctx,"settings.accounts.title") }</a>
 						}
-						<label for="chat-prompt">{ i18n.T(ctx,"assistant.message") }</label>
-						@textarea.Textarea(textarea.Props{ID: "chat-prompt", Name: "prompt", Value: d.Prompt, Rows: 3, Attributes: templ.Attributes{"required": true, "maxlength": "12000"}})
-						@button.Button(button.Props{Type: button.TypeSubmit}) {
-							{ i18n.T(ctx,"assistant.ask") }
+					} else if !d.NeedLogin && d.Path!="" {
+						<a href="/assistant" class="flex items-center gap-3 border-b pb-4">@icon.Mail(icon.Props{Class: "size-5 text-primary"})<span class="min-w-0 flex-1"><strong class="block">{ d.Name }</strong><span class="break-all text-sm text-muted-foreground">{ d.Email }</span></span>@icon.ChevronRight(icon.Props{Class: "size-4"})</a>
+						<section aria-live="polite" class="flex flex-col gap-3">
+							for _,m:=range d.Messages {
+								<article class={ "max-w-full rounded-lg border p-3", templ.KV("self-end bg-muted",m.Role=="user"),templ.KV("self-start",m.Role!="user") }><strong class="text-xs text-muted-foreground">{ i18n.T(ctx,"assistant."+m.Role) }</strong><p class="whitespace-pre-wrap break-words text-sm">{ m.Text }</p></article>
+							}
+						</section>
+						if d.Notice=="assistant.limit" || d.Notice=="assistant.paused" {
+							if d.Prompt!="" {
+								<div class="space-y-2 rounded-md border p-3"><strong class="text-sm">{ i18n.T(ctx,"assistant.message") }</strong><p class="whitespace-pre-wrap break-words text-sm">{ d.Prompt }</p></div>
+							}
+							@button.Button(button.Props{Href: d.Path, Variant: button.VariantOutline}) {
+								{ i18n.T(ctx,"settings.operations.refresh") }
+							}
+						} else if d.Subscription.ID!="" && d.Notice!="assistant.unavailable" {
+							<form method="post" action={ templ.SafeURL(d.Path) } class="flex flex-col items-start gap-3 border-t pt-4">
+								<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
+								<input type="hidden" name="revision" value={ d.Revision }/>
+								if !d.Confirmed {
+									<input type="hidden" name="billing_account" value={ d.Subscription.ID }/>
+									<div class="flex items-start gap-2 text-sm">
+										@checkbox.Checkbox(checkbox.Props{ID: "included-only", Name: "included_only", Value: "yes", Required: true})
+										<label for="included-only">{ i18n.T(ctx,"assistant.billing") }</label>
+									</div>
+								}
+								<label for="chat-prompt">{ i18n.T(ctx,"assistant.message") }</label>
+								@textarea.Textarea(textarea.Props{ID: "chat-prompt", Name: "prompt", Value: d.Prompt, Rows: 3, Attributes: templ.Attributes{"required": true, "maxlength": "12000"}})
+								@button.Button(button.Props{Type: button.TypeSubmit}) {
+									{ i18n.T(ctx,"assistant.ask") }
+								}
+							</form>
 						}
-					</form>
-				}
+					}
+				</div>
 			</main>
 		</body>
 	</html>
+}
+
+templ chatLoginButton(change bool) {
+	<form method="post" action="/assistant/connect">
+		<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/assistant/connect") }/>
+		if change {
+			@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantOutline, Size: button.SizeSm}) {
+				{ i18n.T(ctx,"assistant.switch") }
+			}
+		} else {
+			@button.Button(button.Props{Type: button.TypeSubmit}) {
+				{ i18n.T(ctx,"assistant.login") }
+			}
+		}
+	</form>
 }

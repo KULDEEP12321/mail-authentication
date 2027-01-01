@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf16"
 
 	"kuldeep/internal/auth"
 	"kuldeep/internal/codexchat"
@@ -34,6 +35,7 @@ type transcript struct {
 	Revision                int
 	Messages                []codexchat.Message
 	Pending, PendingDraftID string
+	DraftAttempt            *codexchat.Draft
 	ConfirmedAccount        string
 }
 
@@ -77,7 +79,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Method == "POST" {
-		r.Body = http.MaxBytesReader(w, r.Body, 48<<10)
+		r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
 			return
@@ -107,17 +109,22 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if r.Method == http.MethodGet {
+	readStatus := func() {
 		var statusErr error
 		data.Subscription, statusErr = h.chatProvider.Status(ctx)
 		switch {
 		case errors.Is(statusErr, codexchat.ErrSignIn):
 			data.NeedLogin = true
 		case errors.Is(statusErr, codexchat.ErrPaused):
-			data.Notice = "assistant.limit"
+			if data.Notice == "" {
+				data.Notice = "assistant.limit"
+			}
 		case statusErr != nil:
 			data.Notice = "assistant.unavailable"
 		}
+	}
+	if r.Method == http.MethodGet {
+		readStatus()
 	}
 	if id == "" {
 		render()
@@ -145,7 +152,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	show := func() {
 		if r.Method == http.MethodPost {
-			data.Subscription, _ = h.chatProvider.Status(ctx)
+			readStatus()
 		}
 
 		data.Prompt = c.Pending
@@ -170,11 +177,17 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prompt := strings.TrimSpace(r.PostForm.Get("prompt"))
-	if prompt == "" || len(prompt) > 12000 {
+	// HTML textarea maxlength counts UTF-16 code units.
+	promptUnits := 0
+	for _, char := range prompt {
+		promptUnits += utf16.RuneLen(char)
+	}
+	if prompt == "" || promptUnits > 12000 {
 		http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
 		return
 	}
 	if c.Pending != prompt || c.PendingDraftID == "" {
+		c.DraftAttempt = nil
 		c.PendingDraftID = message.NewMessageID()
 	}
 	c.Pending = prompt
@@ -188,9 +201,23 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	if confirmBilling {
 		confirmed = r.PostForm.Get("billing_account")
 	}
-	answer, err := h.chatProvider.Chat(ctx, codexchat.Input{
-		Mailbox: data.Email, History: c.Messages, Prompt: prompt, ConfirmedAccount: confirmed,
-	})
+	var answer codexchat.Answer
+	recovering := c.DraftAttempt != nil
+	if recovering {
+		// A previous request may already have committed at Gmail. A negative
+		// search can be stale, so never replay the create for this request.
+		found, lookupErr := h.chatDraftExists(ctx, id, c.PendingDraftID)
+		if lookupErr != nil || !found {
+			data.Notice = "assistant.draft_failed"
+			show()
+			return
+		}
+		answer = codexchat.Answer{Draft: c.DraftAttempt, ConfirmedAccount: c.ConfirmedAccount}
+	} else {
+		answer, err = h.chatProvider.Chat(ctx, codexchat.Input{
+			Mailbox: data.Email, History: c.Messages, Prompt: prompt, ConfirmedAccount: confirmed,
+		})
+	}
 	if err != nil {
 		switch {
 		case errors.Is(err, codexchat.ErrBilling):
@@ -213,16 +240,23 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	c.ConfirmedAccount = answer.ConfirmedAccount
 	if d := answer.Draft; d != nil {
-		scope := withMCPPolicy(ctx, mcpPolicyFrom([]string{mcpOwnMailboxKey(id)}))
-		input := mcpComposeIn{AccountID: id, From: data.Email, Subject: d.Subject, Body: d.Body}
-		if d.To != "" {
-			input.To = []string{d.To}
-		}
-		receipt, draftErr := h.mcpCompose(scope, owner, input, url.Values{"draft_id": {c.PendingDraftID}}, "", true)
-		if draftErr != nil || receipt.DraftID == "" {
-			data.Notice = "assistant.draft_failed"
-			show()
-			return
+		if !recovering {
+			c.DraftAttempt = d
+			if err := save(); err != nil {
+				http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
+				return
+			}
+			scope := withMCPPolicy(ctx, mcpPolicyFrom([]string{mcpOwnMailboxKey(id)}))
+			input := mcpComposeIn{AccountID: id, From: data.Email, Subject: d.Subject, Body: d.Body}
+			if d.To != "" {
+				input.To = []string{d.To}
+			}
+			receipt, draftErr := h.mcpCompose(scope, owner, input, url.Values{"draft_id": {c.PendingDraftID}}, "", true)
+			if draftErr != nil || receipt.DraftID == "" {
+				data.Notice = "assistant.draft_failed"
+				show()
+				return
+			}
 		}
 		answer.Reply = i18n.T(ctx, "assistant.saved") + " · " + d.Subject
 		if d.To != "" {
@@ -234,6 +268,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	if len(c.Messages) > 40 {
 		c.Messages = c.Messages[len(c.Messages)-40:]
 	}
+	c.DraftAttempt = nil
 	c.Pending = ""
 	c.PendingDraftID = ""
 	if err := save(); err != nil {
@@ -258,4 +293,18 @@ func (h *Handler) startChatLogin(data *views.ChatPageData) {
 		h.chatState.cancelLogin = cancel
 		data.Login = login
 	}
+}
+
+func (h *Handler) chatDraftExists(ctx context.Context, accountID, messageID string) (bool, error) {
+	if h.mailCredentials() == nil {
+		return false, errors.New("missing Gmail credentials")
+	}
+	token, err := h.mailCredentials().GetOAuthTokenForAccount(ctx, accountID)
+	if err != nil {
+		return false, err
+	}
+	query := url.Values{"q": {"rfc822msgid:" + strings.Trim(messageID, "<>")}, "labelIds": {"DRAFT"}, "maxResults": {"1"}}
+	var result struct{ Messages []struct{ ID string } }
+	err = doGoogleJSON(ctx, http.MethodGet, gmailAPIBaseURL+"/users/me/messages?"+query.Encode(), token, nil, &result)
+	return len(result.Messages) > 0 && result.Messages[0].ID != "", err
 }

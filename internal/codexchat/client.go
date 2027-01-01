@@ -130,7 +130,7 @@ func (p *process) read() (packet, error) {
 		}
 		if v.Method == "account/rateLimits/updated" {
 			var update Allowance
-			if json.Unmarshal(v.Params, &update) != nil || update.RateLimits.blocked() {
+			if json.Unmarshal(v.Params, &update) != nil || update.RateLimits.IndividualLimit == nil || update.RateLimits.blocked() {
 				return packet{}, ErrPaused
 			}
 		}
@@ -155,6 +155,9 @@ func (p *process) call(method string, params any, out any) error {
 			continue
 		}
 		if v.Error != nil {
+			if v.Error.Code == 429 {
+				return ErrPaused
+			}
 			return fmt.Errorf("Codex %s (%d): %s", method, v.Error.Code, v.Error.Message)
 		}
 		if out != nil {
