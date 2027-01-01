@@ -46,7 +46,6 @@ type Input struct {
 	Mailbox          string
 	History          []Message
 	Prompt           string
-	ConfirmBilling   bool   `json:"-"`
 	ConfirmedAccount string `json:"-"`
 }
 type Draft struct{ To, Subject, Body string }
@@ -129,6 +128,12 @@ func (p *process) read() (packet, error) {
 		if err := json.Unmarshal(p.scan.Bytes(), &v); err != nil {
 			return packet{}, err
 		}
+		if v.Method == "account/rateLimits/updated" {
+			var update Allowance
+			if json.Unmarshal(v.Params, &update) != nil || update.RateLimits.blocked() {
+				return packet{}, ErrPaused
+			}
+		}
 		return v, nil
 	}
 	if err := p.scan.Err(); err != nil {
@@ -158,40 +163,41 @@ func (p *process) call(method string, params any, out any) error {
 		return nil
 	}
 }
-func (p *process) allowance() (string, error) {
+
+type Account struct{ ID, Email string }
+
+func (p *process) allowance() (Account, error) {
 	var who struct {
 		Account *struct{ Type, PlanType, Email string }
 	}
 	if err := p.call("account/read", map[string]bool{"refreshToken": false}, &who); err != nil {
-		return "", err
+		return Account{}, err
 	}
 	if who.Account == nil || who.Account.Type != "chatgpt" {
-		return "", ErrSignIn
+		return Account{}, ErrSignIn
 	}
 	var a Allowance
-	if err := p.call("account/rateLimits/read", map[string]any{}, &a); err != nil || a.RateLimits.PlanType != who.Account.PlanType || !a.Included() {
-		return "", ErrPaused
+	err := p.call("account/rateLimits/read", map[string]any{}, &a)
+	account := Account{ID: a.AccountID, Email: who.Account.Email}
+	if account.ID == "" {
+		account.ID = account.Email
 	}
-	if a.AccountID != "" {
-		return a.AccountID, nil
+	if err != nil || account.Email == "" || a.RateLimits.PlanType != who.Account.PlanType || !a.Included() {
+		return account, ErrPaused
 	}
-	if who.Account.Email == "" {
-		return "", ErrPaused
-	}
-	return who.Account.Email, nil
+	return account, nil
 }
 
 // Status checks the active login and included allowance without starting a model turn.
-func (c Client) Status(ctx context.Context) error {
+func (c Client) Status(ctx context.Context) (Account, error) {
 	ctx, stop := context.WithTimeout(ctx, 12*time.Second)
 	defer stop()
 	p, err := c.start(ctx)
 	if err != nil {
-		return err
+		return Account{}, err
 	}
 	defer p.close()
-	_, err = p.allowance()
-	return err
+	return p.allowance()
 }
 
 // Chat starts a fresh tool-isolated turn with only the selected mailbox context.
@@ -207,14 +213,14 @@ func (c Client) Chat(ctx context.Context, in Input) (Answer, error) {
 	if err != nil {
 		return Answer{}, err
 	}
-	if !in.ConfirmBilling && in.ConfirmedAccount != account {
+	if in.ConfirmedAccount != account.ID {
 		return Answer{}, ErrBilling
 	}
 	if err := c.checkIsolation(ctx, p); err != nil {
 		return Answer{}, err
 	}
 	answer, err := p.answer(in)
-	answer.ConfirmedAccount = account
+	answer.ConfirmedAccount = account.ID
 	return answer, err
 }
 
@@ -301,7 +307,8 @@ func (p *process) answer(in Input) (Answer, error) {
 			}
 			if n.Turn.Status != "completed" {
 				if n.Turn.Error != nil {
-					if n.Turn.Error.CodexErrorInfo == "usageLimitExceeded" {
+					switch info, _ := n.Turn.Error.CodexErrorInfo.(string); info {
+					case "usageLimitExceeded", "rateLimitExceeded", "sessionBudgetExceeded", "apiKeySpendLimitExceeded", "projectSpendLimitExceeded", "organizationSpendLimitExceeded", "gatewaySpendLimitExceeded":
 						return Answer{}, ErrPaused
 					}
 					return Answer{}, fmt.Errorf("Codex turn: %s", n.Turn.Error.Message)

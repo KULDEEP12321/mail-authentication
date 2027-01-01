@@ -6,13 +6,14 @@ package codexchat
 type Allowance struct {
 	AccountID            string
 	OrdinaryUsageAllowed bool
-	RateLimits           struct {
-		PlanType             string
-		Primary, Secondary   *struct{ UsedPercent int }
-		SpendControlReached  bool
-		RateLimitReachedType string
-		Credits              struct{ HasCredits, Unlimited *bool }
-	}
+	RateLimits           usageSnapshot
+}
+type usageSnapshot struct {
+	PlanType             string
+	Primary, Secondary   *struct{ UsedPercent int }
+	SpendControlReached  bool
+	RateLimitReachedType string
+	Credits              struct{ HasCredits, Unlimited *bool }
 }
 
 // Included reports whether the provider permits ordinary usage on a personal
@@ -24,9 +25,19 @@ func (a Allowance) Included() bool {
 		return false
 	}
 	r := a.RateLimits
-	if r.SpendControlReached || r.RateLimitReachedType != "" || (r.Primary != nil && r.Primary.UsedPercent >= 100) || (r.Secondary != nil && r.Secondary.UsedPercent >= 100) {
+	if r.blocked() {
 		return false
 	}
 	c := r.Credits
 	return a.OrdinaryUsageAllowed && c.HasCredits != nil && !*c.HasCredits && c.Unlimited != nil && !*c.Unlimited
+}
+
+// Rolling notifications can omit fields. Only explicit denials override the
+// full allowance snapshot already verified for the current turn.
+func (r usageSnapshot) blocked() bool {
+	return r.SpendControlReached || r.RateLimitReachedType != "" ||
+		(r.Primary != nil && r.Primary.UsedPercent >= 100) ||
+		(r.Secondary != nil && r.Secondary.UsedPercent >= 100) ||
+		(r.Credits.HasCredits != nil && *r.Credits.HasCredits) ||
+		(r.Credits.Unlimited != nil && *r.Credits.Unlimited)
 }

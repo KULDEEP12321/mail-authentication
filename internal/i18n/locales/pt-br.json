@@ -1,4 +1,5 @@
 {
+  "assistant.limit": "A cota incluída do Codex está indisponível.",
   "assistant.draft_failed": "Não foi possível salvar o rascunho. Seu pedido foi mantido.",
   "assistant.title": "Assistente de e-mail",
   "assistant.inbox": "Voltar à caixa de entrada",
