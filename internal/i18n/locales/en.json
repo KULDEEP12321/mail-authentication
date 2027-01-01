@@ -1,4 +1,5 @@
 {
+  "assistant.limit": "Included Codex usage is unavailable.",
   "assistant.draft_failed": "The draft could not be saved. Your request is still here.",
   "assistant.title": "Mail assistant",
   "assistant.inbox": "Back to inbox",

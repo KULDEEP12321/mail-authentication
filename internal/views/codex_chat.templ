@@ -12,14 +12,15 @@ import (
 	"net/url"
 )
 
-type ChatMailbox struct{ ID, Email string }
+type ChatMailbox struct{ ID, Name, Email string }
 type ChatPageData struct {
-	Settings                              map[string]string
-	Email, Path, Notice, Prompt, Revision string
-	Confirmed, NeedLogin                  bool
-	Login                                 codexchat.SignIn
-	Accounts                              []ChatMailbox
-	Messages                              []codexchat.Message
+	Settings                                    map[string]string
+	Subscription                                codexchat.Account
+	Name, Email, Path, Notice, Prompt, Revision string
+	Confirmed, NeedLogin                        bool
+	Login                                       codexchat.SignIn
+	Accounts                                    []ChatMailbox
+	Messages                                    []codexchat.Message
 }
 
 templ ChatPage(d ChatPageData) {
@@ -42,27 +43,31 @@ templ ChatPage(d ChatPageData) {
 				if d.Notice!="" {
 					<p role="status">{ i18n.T(ctx,d.Notice) }</p>
 				}
-				if d.NeedLogin {
+				if d.Subscription.Email!="" {
+					<p>ChatGPT · { d.Subscription.Email }</p>
+				}
+				if d.NeedLogin || (d.Path=="" && d.Login.UserCode=="") {
 					<form method="post" action="/assistant/connect">
 						<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/assistant/connect") }/>
 						@button.Button(button.Props{Type: button.TypeSubmit}) {
 							{ i18n.T(ctx,"assistant.login") }
 						}
 					</form>
-				} else if d.Login.UserCode!="" {
+				}
+				if d.Login.UserCode!="" {
 					<a href={ templ.SafeURL(d.Login.VerificationURL) } target="_blank" rel="noopener noreferrer" class="underline">{ i18n.T(ctx,"assistant.login") }</a>
 					<p><code>{ d.Login.UserCode }</code></p>
 					<a href="/assistant" class="underline">{ i18n.T(ctx,"assistant.continue") }</a>
-				} else if d.Path=="" {
+				} else if !d.NeedLogin && d.Path=="" {
 					<p>{ i18n.T(ctx,"assistant.choose") }</p>
 					for _,a:=range d.Accounts {
-						<p><a class="underline" href={ templ.SafeURL("/assistant/" + url.PathEscape(a.ID)) }>{ a.Email }</a></p>
+						<p><a class="underline" href={ templ.SafeURL("/assistant/" + url.PathEscape(a.ID)) }>{ a.Name } · { a.Email }</a></p>
 					}
 					if len(d.Accounts)==0 {
 						<a href="/settings/accounts" class="underline">{ i18n.T(ctx,"settings.accounts.title") }</a>
 					}
-				} else {
-					<a href="/assistant" class="underline">{ d.Email }</a>
+				} else if !d.NeedLogin {
+					<a href="/assistant" class="underline">{ d.Name } · { d.Email }</a>
 					<section aria-live="polite" class="space-y-3">
 						for _,m:=range d.Messages {
 							<article class="rounded-lg border bg-card p-4"><strong>{ i18n.T(ctx,"assistant."+m.Role) }</strong><p class="whitespace-pre-wrap">{ m.Text }</p></article>
@@ -72,6 +77,7 @@ templ ChatPage(d ChatPageData) {
 						<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
 						<input type="hidden" name="revision" value={ d.Revision }/>
 						if !d.Confirmed {
+							<input type="hidden" name="billing_account" value={ d.Subscription.ID }/>
 							@checkbox.Checkbox(checkbox.Props{ID: "included-only", Name: "included_only", Value: "yes", Required: true})
 							<label for="included-only">{ i18n.T(ctx,"assistant.billing") }</label>
 						}

@@ -1,4 +1,5 @@
 {
+  "assistant.limit": "Das enthaltene Codex-Kontingent ist nicht verfügbar.",
   "assistant.draft_failed": "Der Entwurf konnte nicht gespeichert werden. Die Anfrage wurde beibehalten.",
   "assistant.title": "Mail-Assistent",
   "assistant.inbox": "Zurück zum Posteingang",

@@ -1,18 +1,24 @@
 package handler
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/mail"
+	"net/url"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
 	"kuldeep/internal/auth"
 	"kuldeep/internal/codexchat"
 	"kuldeep/internal/mailauth"
 	"kuldeep/internal/providers"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
-	"strings"
-	"testing"
-	"time"
 )
 
 type chatPilotFake struct {
@@ -21,7 +27,9 @@ type chatPilotFake struct {
 	err    error
 }
 
-func (f *chatPilotFake) Status(context.Context) error { return f.err }
+func (f *chatPilotFake) Status(context.Context) (codexchat.Account, error) {
+	return codexchat.Account{ID: "pilot", Email: "pilot@example.com"}, f.err
+}
 func (f *chatPilotFake) Login(context.Context) (codexchat.SignIn, error) {
 	return codexchat.SignIn{VerificationURL: "https://auth.openai.com/codex/device", UserCode: "PILOT-CODE"}, nil
 }
@@ -65,7 +73,7 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 		t.Fatalf("foreign account %d", w.Code)
 	}
 	for i, p := range []string{"Remind me about Friday", "Which day did you say?"} {
-		w := call("POST", path, url.Values{"prompt": {p}, "revision": {[]string{"0", "1"}[i]}, "included_only": {"yes"}})
+		w := call("POST", path, url.Values{"prompt": {p}, "revision": {[]string{"0", "1"}[i]}, "included_only": {"yes"}, "billing_account": {"pilot"}})
 		if w.Code != http.StatusSeeOther {
 			t.Fatalf("turn %d: %d %s", i, w.Code, w.Body.String())
 		}
@@ -73,30 +81,33 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 	if len(fake.inputs) != 2 || len(fake.inputs[1].History) != 2 || fake.inputs[1].History[1].Text != "The reminder is for Friday." {
 		t.Fatalf("missing follow-up history: %+v", fake.inputs)
 	}
-	if w := call("POST", path, url.Values{"prompt": {"replayed"}, "revision": {"1"}, "included_only": {"yes"}}); w.Code != 409 || len(fake.inputs) != 2 {
+	if w := call("POST", path, url.Values{"prompt": {"replayed"}, "revision": {"1"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 409 || len(fake.inputs) != 2 {
 		t.Fatal("replayed stale turn")
 	}
 	fake.err = codexchat.ErrPaused
-	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"2"}, "included_only": {"yes"}}); w.Code != 200 || !strings.Contains(w.Body.String(), "Included usage is unavailable") {
+	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"2"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 200 || !strings.Contains(w.Body.String(), "Included usage is unavailable") {
 		t.Fatal("missing pause notice")
 	}
 	if w := call("GET", path, nil); !strings.Contains(w.Body.String(), "Keep this prompt") {
 		t.Fatal("lost paused prompt on reload")
 	}
 	fake.err = nil
-	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"3"}, "included_only": {"yes"}}); w.Code != 303 || len(fake.inputs[3].History) != 4 {
+	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"3"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 303 || len(fake.inputs[3].History) != 4 {
 		t.Fatal("resume did not use last completed conversation")
 	}
 	fake.err = codexchat.ErrSignIn
 	if w := call("GET", "/assistant", nil); !strings.Contains(w.Body.String(), "Sign in with ChatGPT") {
 		t.Fatal("no sign-in action")
 	}
+	if w := call("GET", "/assistant/connect", nil); w.Code != 404 {
+		t.Fatal("GET started device login")
+	}
 	if w := call("POST", "/assistant/connect", nil); !strings.Contains(w.Body.String(), "PILOT-CODE") {
 		t.Fatal("sign-in instructions missing")
 	}
 }
 
-func chatGmailFixture(t *testing.T) (*Handler, func(string, map[string]any) (map[string]any, bool, string)) {
+func chatGmailFixture(t *testing.T, subject string) (*Handler, func(string, map[string]any) (map[string]any, bool, string)) {
 	t.Helper()
 	h, db, _, call := mcpWriteSession(t, MCPScopeMailRead)
 	h.auth.Config().Mode = auth.ModePersonal
@@ -111,12 +122,38 @@ func chatGmailFixture(t *testing.T) (*Handler, func(string, map[string]any) (map
 	if err := h.mailboxAuth.UpsertOAuthAccount(t.Context(), "victim-account", providers.OAuthGoogle, "sub", "fake-token", "fake-refresh", "Bearer", &expires, "https://mail.google.com/"); err != nil {
 		t.Fatal(err)
 	}
+	var saves atomic.Int32
+	t.Cleanup(func() {
+		if saved := saves.Load(); saved != 1 {
+			t.Errorf("Gmail received %d draft creations, want one", saved)
+		}
+	})
 	gmail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "POST" || r.URL.Path != "/users/me/drafts" {
 			t.Errorf("unexpected Gmail operation %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
 			return
 		}
+		var upload struct{ Message struct{ Raw string } }
+		if err := json.NewDecoder(r.Body).Decode(&upload); err != nil {
+			t.Error(err)
+			return
+		}
+		raw, err := base64.RawURLEncoding.DecodeString(upload.Message.Raw)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		msg, err := mail.ReadMessage(bytes.NewReader(raw))
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if msg.Header.Get("Subject") != subject || !strings.Contains(msg.Header.Get("From"), "owner@example.com") || r.Header.Get("Authorization") != "Bearer fake-token" {
+			t.Error("incorrect Gmail draft or mailbox credential")
+			return
+		}
+		saves.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"test-draft","message":{"id":"test-message"}}`)
 	}))
@@ -128,11 +165,11 @@ func chatGmailFixture(t *testing.T) (*Handler, func(string, map[string]any) (map
 }
 
 func TestChatSavesDraftInSelectedGmail(t *testing.T) {
-	h, call := chatGmailFixture(t)
+	h, call := chatGmailFixture(t, "Garden reminder")
 	h.chatProvider = &chatPilotFake{answer: codexchat.Answer{Reply: "Here is the reminder.", Draft: &codexchat.Draft{Subject: "Garden reminder", Body: "Bring the flowers on Friday."}}}
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
-	v := url.Values{"prompt": {"Draft a garden reminder"}, "revision": {"0"}, "included_only": {"yes"}}
+	v := url.Values{"prompt": {"Draft a garden reminder"}, "revision": {"0"}, "included_only": {"yes"}, "billing_account": {"pilot"}}
 	r := httptest.NewRequest("POST", "/assistant/victim-account", strings.NewReader(v.Encode()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r = r.WithContext(auth.ContextWithUser(r.Context(), &auth.User{ID: "owner"}))

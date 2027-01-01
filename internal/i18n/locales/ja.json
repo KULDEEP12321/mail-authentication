@@ -1,4 +1,5 @@
 {
+  "assistant.limit": "Codex のプラン内利用枠は現在利用できません。",
   "assistant.draft_failed": "下書きを保存できませんでした。リクエストは保持されています。",
   "assistant.title": "メールアシスタント",
   "assistant.inbox": "受信トレイに戻る",

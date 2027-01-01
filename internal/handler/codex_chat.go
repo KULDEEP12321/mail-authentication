@@ -21,7 +21,7 @@ import (
 )
 
 type chatProvider interface {
-	Status(context.Context) error
+	Status(context.Context) (codexchat.Account, error)
 	Login(context.Context) (codexchat.SignIn, error)
 	Chat(context.Context, codexchat.Input) (codexchat.Answer, error)
 }
@@ -62,7 +62,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	owner := h.userID(ctx)
 	state, err := h.auth.SetupState(ctx)
 	if err != nil {
-		http.Error(w, http.StatusText(503), 503)
+		http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
 		return
 	}
 	if !state.Initialized || state.OwnerUserID != owner {
@@ -79,40 +79,27 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "POST" {
 		r.Body = http.MaxBytesReader(w, r.Body, 48<<10)
 		if err := r.ParseForm(); err != nil {
-			http.Error(w, http.StatusText(400), 400)
+			http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
 			return
 		}
 	}
-	if r.URL.Path == "/assistant/connect" {
-		// Rate-limit sign-in to one pending device flow on this personal instance.
-		h.chatState.login.Lock()
-		defer h.chatState.login.Unlock()
-		if h.chatState.cancelLogin != nil {
-			h.chatState.cancelLogin()
-		}
-		flowCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
-		login, err := h.chatProvider.Login(flowCtx)
-		if err != nil {
-			cancel()
-			data.Notice = "assistant.unavailable"
-		} else {
-			h.chatState.cancelLogin = cancel
-			data.Login = login
-		}
+	if r.Pattern == "POST /assistant/connect" {
+		h.startChatLogin(&data)
 		render()
 		return
 	}
 	accounts, err := h.mcpAccounts(ctx, owner, "")
 	if err != nil {
-		http.Error(w, http.StatusText(503), 503)
+		http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
 		return
 	}
 	id := r.PathValue("account")
 	for _, a := range accounts {
 		if a.Provider == providers.ProviderGmail {
-			data.Accounts = append(data.Accounts, views.ChatMailbox{ID: a.ID, Email: a.Email})
+			data.Accounts = append(data.Accounts, views.ChatMailbox{ID: a.ID, Name: a.Name, Email: a.Email})
 			if a.ID == id {
 				data.Email = a.Email
+				data.Name = a.Name
 			}
 		}
 	}
@@ -120,16 +107,19 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if id == "" {
-		err = h.chatProvider.Status(ctx)
+	if r.Method == http.MethodGet {
+		var statusErr error
+		data.Subscription, statusErr = h.chatProvider.Status(ctx)
 		switch {
-		case errors.Is(err, codexchat.ErrSignIn):
+		case errors.Is(statusErr, codexchat.ErrSignIn):
 			data.NeedLogin = true
-		case errors.Is(err, codexchat.ErrPaused):
-			data.Notice = "assistant.paused"
-		case err != nil:
+		case errors.Is(statusErr, codexchat.ErrPaused):
+			data.Notice = "assistant.limit"
+		case statusErr != nil:
 			data.Notice = "assistant.unavailable"
 		}
+	}
+	if id == "" {
 		render()
 		return
 	}
@@ -143,7 +133,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	raw, err := h.db.GetSetting(ctx, owner, key)
 	var c transcript
 	if err != nil || (raw != "" && json.Unmarshal([]byte(raw), &c) != nil) {
-		http.Error(w, http.StatusText(503), 503)
+		http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
 		return
 	}
 	save := func() error {
@@ -154,8 +144,12 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return h.db.SetSetting(ctx, owner, key, string(b))
 	}
 	show := func() {
+		if r.Method == http.MethodPost {
+			data.Subscription, _ = h.chatProvider.Status(ctx)
+		}
+
 		data.Prompt = c.Pending
-		data.Confirmed = c.ConfirmedAccount != ""
+		data.Confirmed = c.ConfirmedAccount != "" && c.ConfirmedAccount == data.Subscription.ID
 		data.Revision = strconv.Itoa(c.Revision)
 		data.Messages = c.Messages
 		render()
@@ -177,7 +171,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	}
 	prompt := strings.TrimSpace(r.PostForm.Get("prompt"))
 	if prompt == "" || len(prompt) > 12000 {
-		http.Error(w, http.StatusText(400), 400)
+		http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
 		return
 	}
 	if c.Pending != prompt || c.PendingDraftID == "" {
@@ -187,16 +181,22 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	c.Revision++
 	if err := save(); err != nil {
-		http.Error(w, http.StatusText(503), 503)
+		http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
 		return
 	}
-	answer, err := h.chatProvider.Chat(ctx, codexchat.Input{Mailbox: data.Email, History: c.Messages, Prompt: prompt, ConfirmBilling: confirmBilling, ConfirmedAccount: c.ConfirmedAccount})
+	confirmed := c.ConfirmedAccount
+	if confirmBilling {
+		confirmed = r.PostForm.Get("billing_account")
+	}
+	answer, err := h.chatProvider.Chat(ctx, codexchat.Input{
+		Mailbox: data.Email, History: c.Messages, Prompt: prompt, ConfirmedAccount: confirmed,
+	})
 	if err != nil {
 		switch {
 		case errors.Is(err, codexchat.ErrBilling):
 			c.ConfirmedAccount = ""
 			if err := save(); err != nil {
-				http.Error(w, http.StatusText(503), 503)
+				http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
 				return
 			}
 			data.Notice = "assistant.billing"
@@ -224,7 +224,11 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			show()
 			return
 		}
-		answer.Reply = i18n.T(ctx, "assistant.saved") + " · " + d.Subject + "\n" + d.Body
+		answer.Reply = i18n.T(ctx, "assistant.saved") + " · " + d.Subject
+		if d.To != "" {
+			answer.Reply += "\n" + d.To
+		}
+		answer.Reply += "\n" + d.Body
 	}
 	c.Messages = append(c.Messages, codexchat.Message{Role: "user", Text: prompt}, codexchat.Message{Role: "assistant", Text: answer.Reply})
 	if len(c.Messages) > 40 {
@@ -233,8 +237,25 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	c.Pending = ""
 	c.PendingDraftID = ""
 	if err := save(); err != nil {
-		http.Error(w, http.StatusText(503), 503)
+		http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
 		return
 	}
 	http.Redirect(w, r, data.Path, http.StatusSeeOther)
+}
+
+func (h *Handler) startChatLogin(data *views.ChatPageData) {
+	h.chatState.login.Lock()
+	defer h.chatState.login.Unlock()
+	if h.chatState.cancelLogin != nil {
+		h.chatState.cancelLogin()
+	}
+	flowCtx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	login, err := h.chatProvider.Login(flowCtx)
+	if err != nil {
+		cancel()
+		data.Notice = "assistant.unavailable"
+	} else {
+		h.chatState.cancelLogin = cancel
+		data.Login = login
+	}
 }
