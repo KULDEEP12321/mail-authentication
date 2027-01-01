@@ -60,7 +60,7 @@ func serveTestProtocol(args []string) int {
 			result(`{"account":{"type":"chatgpt","planType":"plus","email":"person@example.net"}}`)
 		case "account/rateLimits/read":
 			included := filepath.Base(os.Args[0]) != "exhausted"
-			result(fmt.Sprintf(`{"accountId":"account-one","ordinaryUsageAllowed":%t,"rateLimits":{"planType":"plus","credits":{"hasCredits":false,"unlimited":false}}}`, included))
+			result(fmt.Sprintf(`{"accountId":"account-one","ordinaryUsageAllowed":%t,"rateLimits":{"individualLimit":{"limit":"0"},"planType":"plus","credits":{"hasCredits":false,"unlimited":false}}}`, included))
 		case "thread/start":
 			var cfg struct {
 				Ephemeral, IsolatedDynamicTools, AllowProviderModelFallback bool
@@ -71,6 +71,10 @@ func serveTestProtocol(args []string) int {
 			}
 			result(`{"thread":{"id":"thread-one"}}`)
 		case "turn/start":
+			if strings.Contains(string(msg.Params), "start limit") {
+				fmt.Printf(`{"id":%d,"error":{"code":429,"message":"rate limited"}}`+"\n", msg.ID)
+				continue
+			}
 			result("{}")
 			switch {
 			case strings.Contains(string(msg.Params), "rolling limit"):
@@ -106,7 +110,7 @@ func TestSubscriptionChatProtocol(t *testing.T) {
 		prompt, confirmed string
 		want              error
 	}{
-		{"follow-up", "account-one", nil}, {"rolling limit", "account-one", codexchat.ErrPaused}, {"terminal limit", "account-one", codexchat.ErrPaused}, {"account switched", "previous-account", codexchat.ErrBilling},
+		{"follow-up", "account-one", nil}, {"start limit", "account-one", codexchat.ErrPaused}, {"rolling limit", "account-one", codexchat.ErrPaused}, {"terminal limit", "account-one", codexchat.ErrPaused}, {"account switched", "previous-account", codexchat.ErrBilling},
 	} {
 		t.Run(tt.prompt, func(t *testing.T) {
 			a, err := client.Chat(t.Context(), codexchat.Input{Prompt: tt.prompt, ConfirmedAccount: tt.confirmed})

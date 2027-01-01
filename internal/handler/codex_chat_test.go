@@ -72,7 +72,7 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 	if w := call("POST", "/assistant/attacker-account", url.Values{"prompt": {"Hello"}}); w.Code != 404 {
 		t.Fatalf("foreign account %d", w.Code)
 	}
-	for i, p := range []string{"Remind me about Friday", "Which day did you say?"} {
+	for i, p := range []string{strings.Repeat("金", 12000), "Which day did you say?"} {
 		w := call("POST", path, url.Values{"prompt": {p}, "revision": {[]string{"0", "1"}[i]}, "included_only": {"yes"}, "billing_account": {"pilot"}})
 		if w.Code != http.StatusSeeOther {
 			t.Fatalf("turn %d: %d %s", i, w.Code, w.Body.String())
@@ -88,12 +88,19 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"2"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 200 || !strings.Contains(w.Body.String(), "Included usage is unavailable") {
 		t.Fatal("missing pause notice")
 	}
-	if w := call("GET", path, nil); !strings.Contains(w.Body.String(), "Keep this prompt") {
-		t.Fatal("lost paused prompt on reload")
+	if w := call("GET", path, nil); strings.Contains(w.Body.String(), `id="chat-prompt"`) || !strings.Contains(w.Body.String(), "Keep this prompt") {
+		t.Fatal("paused chat must show the saved prompt and hide the composer")
 	}
 	fake.err = nil
 	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"3"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 303 || len(fake.inputs[3].History) != 4 {
 		t.Fatal("resume did not use last completed conversation")
+	}
+	fake.err = io.ErrUnexpectedEOF
+	if w := call("GET", "/assistant", nil); strings.Contains(w.Body.String(), "Sign in with ChatGPT") || !strings.Contains(w.Body.String(), "Codex is unavailable") {
+		t.Fatal("provider outage offered sign-in")
+	}
+	if w := call("POST", path, url.Values{"prompt": {"Try status refresh"}, "revision": {"4"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); !strings.Contains(w.Body.String(), "Codex is unavailable") || strings.Contains(w.Body.String(), `name="billing_account"`) {
+		t.Fatal("status failure rendered an unusable billing form")
 	}
 	fake.err = codexchat.ErrSignIn
 	if w := call("GET", "/assistant", nil); !strings.Contains(w.Body.String(), "Sign in with ChatGPT") {
@@ -107,7 +114,7 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 	}
 }
 
-func chatGmailFixture(t *testing.T, subject string) (*Handler, func(string, map[string]any) (map[string]any, bool, string)) {
+func chatGmailFixture(t *testing.T, subject string, lostReply bool) (*Handler, func(string, map[string]any) (map[string]any, bool, string)) {
 	t.Helper()
 	h, db, _, call := mcpWriteSession(t, MCPScopeMailRead)
 	h.auth.Config().Mode = auth.ModePersonal
@@ -122,13 +129,21 @@ func chatGmailFixture(t *testing.T, subject string) (*Handler, func(string, map[
 	if err := h.mailboxAuth.UpsertOAuthAccount(t.Context(), "victim-account", providers.OAuthGoogle, "sub", "fake-token", "fake-refresh", "Bearer", &expires, "https://mail.google.com/"); err != nil {
 		t.Fatal(err)
 	}
-	var saves atomic.Int32
+	var saves, searches atomic.Int32
 	t.Cleanup(func() {
 		if saved := saves.Load(); saved != 1 {
 			t.Errorf("Gmail received %d draft creations, want one", saved)
 		}
 	})
 	gmail := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if lostReply && r.Method == "GET" && r.URL.Path == "/users/me/messages" && r.URL.Query().Get("labelIds") == "DRAFT" && strings.HasPrefix(r.URL.Query().Get("q"), "rfc822msgid:") {
+			if searches.Add(1) == 1 {
+				io.WriteString(w, `{"messages":[]}`)
+				return
+			}
+			io.WriteString(w, `{"messages":[{"id":"test-message"}]}`)
+			return
+		}
 		if r.Method != "POST" || r.URL.Path != "/users/me/drafts" {
 			t.Errorf("unexpected Gmail operation %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
@@ -154,6 +169,10 @@ func chatGmailFixture(t *testing.T, subject string) (*Handler, func(string, map[
 			return
 		}
 		saves.Add(1)
+		if lostReply {
+			io.WriteString(w, "{")
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		io.WriteString(w, `{"id":"test-draft","message":{"id":"test-message"}}`)
 	}))
@@ -165,7 +184,7 @@ func chatGmailFixture(t *testing.T, subject string) (*Handler, func(string, map[
 }
 
 func TestChatSavesDraftInSelectedGmail(t *testing.T) {
-	h, call := chatGmailFixture(t, "Garden reminder")
+	h, call := chatGmailFixture(t, "Garden reminder", false)
 	h.chatProvider = &chatPilotFake{answer: codexchat.Answer{Reply: "Here is the reminder.", Draft: &codexchat.Draft{Subject: "Garden reminder", Body: "Bring the flowers on Friday."}}}
 	mux := http.NewServeMux()
 	h.RegisterRoutes(mux)
@@ -181,5 +200,26 @@ func TestChatSavesDraftInSelectedGmail(t *testing.T) {
 	_, bad, text := call("list_messages", map[string]any{"folder_id": "own-drafts"})
 	if bad || !strings.Contains(text, "Garden reminder") {
 		t.Fatalf("Drafts: %s", text)
+	}
+}
+
+func TestChatRecoversGmailDraftAfterLostReceipt(t *testing.T) {
+	h, _ := chatGmailFixture(t, "Garden reminder", true)
+	fake := &chatPilotFake{answer: codexchat.Answer{Reply: "Draft", Draft: &codexchat.Draft{Subject: "Garden reminder", Body: "Reminder."}}}
+	h.chatProvider = fake
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+	for i, revision := range []string{"0", "1", "2"} {
+		v := url.Values{"prompt": {"Draft a reminder"}, "revision": {revision}, "included_only": {"yes"}, "billing_account": {"pilot"}}
+		r := httptest.NewRequest("POST", "/assistant/victim-account", strings.NewReader(v.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), &auth.User{ID: "owner"})))
+		if w.Code != []int{200, 200, 303}[i] {
+			t.Fatalf("attempt %d returned %d", i, w.Code)
+		}
+	}
+	if len(fake.inputs) != 1 {
+		t.Fatalf("generated %d times", len(fake.inputs))
 	}
 }

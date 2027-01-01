@@ -356,15 +356,21 @@ func (h *Handler) refreshCalendarEditedSeries(ctx context.Context, source storag
 	start, end := calendarBackgroundWindow(anchor, location)
 	nowStart, nowEnd := calendarBackgroundWindow(time.Now(), location)
 	windows := [][2]time.Time{{start, end}}
-	if !nowStart.After(end) && !start.After(nowEnd) {
-		if nowStart.Before(start) {
-			windows[0][0] = nowStart
+	// Fetch only the parts of the current window outside the selected one.
+	// Joining two overlapping windows can exceed a normal background fetch.
+	if nowStart.Before(start) {
+		missingEnd := nowEnd
+		if start.Before(missingEnd) {
+			missingEnd = start
 		}
-		if nowEnd.After(end) {
-			windows[0][1] = nowEnd
+		windows = append(windows, [2]time.Time{nowStart, missingEnd})
+	}
+	if nowEnd.After(end) {
+		missingStart := nowStart
+		if end.After(missingStart) {
+			missingStart = end
 		}
-	} else {
-		windows = append(windows, [2]time.Time{nowStart, nowEnd})
+		windows = append(windows, [2]time.Time{missingStart, nowEnd})
 	}
 	success := true
 	credentials := make(map[string]calendarCredentials)

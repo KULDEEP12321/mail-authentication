@@ -88,7 +88,8 @@ func (h *Handler) runAdminContactBackfill(ctx context.Context, job userContactBa
 	set(func(s *models.ContactBackfillState) {
 		s.InProgress = false
 		s.FinishedAt = time.Now().UTC()
-		if workErr != nil && !errors.Is(workErr, context.Canceled) {
+		stoppedByOperator := job.stop != nil && job.stop.Err() != nil && errors.Is(workErr, context.Canceled)
+		if workErr != nil && !stoppedByOperator {
 			s.LastError = workErr.Error()
 		}
 	})
