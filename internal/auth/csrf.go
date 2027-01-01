@@ -85,7 +85,7 @@ func requiresSessionCSRF(r *http.Request) bool {
 		return false
 	}
 	return r.URL.Path == "/auth/logout" || r.URL.Path == RequiredPasswordChangePath ||
-		r.URL.Path == "/oauth/authorize" || strings.HasPrefix(r.URL.Path, "/api/settings/mcp/") ||
+		strings.HasPrefix(r.URL.Path, "/assistant/") || r.URL.Path == "/oauth/authorize" || strings.HasPrefix(r.URL.Path, "/api/settings/mcp/") ||
 		strings.HasPrefix(r.URL.Path, "/settings/security/") || ownMailLoginPath(r.URL.Path) ||
 		strings.HasPrefix(r.URL.Path, "/admin/") || strings.HasPrefix(r.URL.Path, "/api/admin/")
 }
@@ -100,6 +100,10 @@ func ownMailLoginPath(path string) bool {
 // sessionCSRFFormLimit is how large a form sent to path may be. Changes to
 // many people at once, and to a group's members, name each of them.
 func sessionCSRFFormLimit(path string) int64 {
+	// A chat prompt allows 12 KB of text, which may be percent-encoded in a form.
+	if strings.HasPrefix(path, "/assistant/") {
+		return 48 << 10
+	}
 	if strings.HasPrefix(path, AdminUsersBulkPath) || strings.HasPrefix(path, "/admin/groups/") {
 		return bulkCSRFFormMaximumBytes
 	}
