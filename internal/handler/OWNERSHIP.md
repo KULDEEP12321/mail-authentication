@@ -78,6 +78,7 @@ constrain every private lookup or mutation to that user:
 - Calendar: `/calendar*` and `/api/accounts/*/calendar/discover` are rendered
   from or mutate the authenticated user's calendar sources; event/source
   lookups must remain user-scoped.
+- Personal-mode mail assistant under `/assistant`. The signed-in owner selects one owned Gmail mailbox. Each conversation, draft and subscription sign-in is available only in personal mode.
 - Accounts: account discovery/creation/edit/service/color/test/deletion,
   mailbox size, account contact settings, signatures, and `/api/mail/sync*`.
   `GET /api/accounts/server-check` and `POST /api/accounts/test` take mail

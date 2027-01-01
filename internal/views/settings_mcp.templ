@@ -34,7 +34,12 @@ templ MCPSettingsPanel(data MCPSettingsData) {
 		} else if !data.Enabled {
 			<p class="text-xs text-muted-foreground">{ i18n.T(ctx, "settings.mcp.not_allowed") }</p>
 		} else {
-			<div data-setting-anchor="ai-access-address" class="settings-row border-t border-border/60 pt-5 space-y-2">
+			if data.PersonalChat {
+                @button.Button(button.Props{Href: "/assistant", Variant: button.VariantOutline}) {
+                    { i18n.T(ctx, "assistant.title") }
+                }
+            }
+            <div data-setting-anchor="ai-access-address" class="settings-row border-t border-border/60 pt-5 space-y-2">
 				<label for="mcp-endpoint" class="text-sm font-medium text-foreground">{ i18n.T(ctx, "settings.mcp.endpoint") }</label>
 				<div class="flex items-center gap-2">
 					<div class="min-w-0 flex-1">

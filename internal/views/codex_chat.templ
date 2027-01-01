@@ -1,0 +1,88 @@
+package views
+
+import (
+	"kuldeep/components"
+	"kuldeep/components/button"
+	"kuldeep/components/checkbox"
+	"kuldeep/components/textarea"
+	"kuldeep/internal/assetver"
+	"kuldeep/internal/auth"
+	"kuldeep/internal/codexchat"
+	"kuldeep/internal/i18n"
+	"net/url"
+)
+
+type ChatMailbox struct{ ID, Email string }
+type ChatPageData struct {
+	Settings                              map[string]string
+	Email, Path, Notice, Prompt, Revision string
+	Confirmed, NeedLogin                  bool
+	Login                                 codexchat.SignIn
+	Accounts                              []ChatMailbox
+	Messages                              []codexchat.Message
+}
+
+templ ChatPage(d ChatPageData) {
+	<!DOCTYPE html>
+	<html lang={ pageLang(ctx) } class={ themeClass(d.Settings) } data-theme={ themeStyle(d.Settings) } { themeLookAttributes(d.Settings)... }>
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<title>{ i18n.T(ctx,"assistant.title") }</title>
+			@ThemeColorsStyle(d.Settings)
+			@AppIcon()
+			@FontFaces()
+			<link rel="stylesheet" href={ assetver.URL("/assets/css/output.css") }/>
+			@components.Scripts()
+		</head>
+		<body class="bg-background text-foreground">
+			<main class="mx-auto max-w-3xl space-y-6 p-6">
+				<nav><a class="underline" href="/">{ i18n.T(ctx,"assistant.inbox") }</a></nav>
+				<h1 class="text-2xl font-semibold">{ i18n.T(ctx,"assistant.title") }</h1>
+				if d.Notice!="" {
+					<p role="status">{ i18n.T(ctx,d.Notice) }</p>
+				}
+				if d.NeedLogin {
+					<form method="post" action="/assistant/connect">
+						<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/assistant/connect") }/>
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							{ i18n.T(ctx,"assistant.login") }
+						}
+					</form>
+				} else if d.Login.UserCode!="" {
+					<a href={ templ.SafeURL(d.Login.VerificationURL) } target="_blank" rel="noopener noreferrer" class="underline">{ i18n.T(ctx,"assistant.login") }</a>
+					<p><code>{ d.Login.UserCode }</code></p>
+					<a href="/assistant" class="underline">{ i18n.T(ctx,"assistant.continue") }</a>
+				} else if d.Path=="" {
+					<p>{ i18n.T(ctx,"assistant.choose") }</p>
+					for _,a:=range d.Accounts {
+						<p><a class="underline" href={ templ.SafeURL("/assistant/" + url.PathEscape(a.ID)) }>{ a.Email }</a></p>
+					}
+					if len(d.Accounts)==0 {
+						<a href="/settings/accounts" class="underline">{ i18n.T(ctx,"settings.accounts.title") }</a>
+					}
+				} else {
+					<a href="/assistant" class="underline">{ d.Email }</a>
+					<section aria-live="polite" class="space-y-3">
+						for _,m:=range d.Messages {
+							<article class="rounded-lg border bg-card p-4"><strong>{ i18n.T(ctx,"assistant."+m.Role) }</strong><p class="whitespace-pre-wrap">{ m.Text }</p></article>
+						}
+					</section>
+					<form method="post" action={ templ.SafeURL(d.Path) } class="space-y-4">
+						<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
+						<input type="hidden" name="revision" value={ d.Revision }/>
+						if !d.Confirmed {
+							@checkbox.Checkbox(checkbox.Props{ID: "included-only", Name: "included_only", Value: "yes", Required: true})
+							<label for="included-only">{ i18n.T(ctx,"assistant.billing") }</label>
+						}
+						<label for="chat-prompt">{ i18n.T(ctx,"assistant.message") }</label>
+						@textarea.Textarea(textarea.Props{ID: "chat-prompt", Name: "prompt", Value: d.Prompt, Rows: 3, Attributes: templ.Attributes{"required": true, "maxlength": "12000"}})
+						@button.Button(button.Props{Type: button.TypeSubmit}) {
+							{ i18n.T(ctx,"assistant.ask") }
+						}
+					</form>
+				}
+			</main>
+		</body>
+	</html>
+}
