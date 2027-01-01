@@ -44,7 +44,7 @@ templ ChatPage(d ChatPageData) {
 					<p role="status">{ i18n.T(ctx,d.Notice) }</p>
 				}
 				if d.Subscription.Email!="" {
-					<p>ChatGPT · { d.Subscription.Email }</p>
+					<p>{ i18n.T(ctx,"assistant.chatgpt_account","email",d.Subscription.Email) }</p>
 				}
 				if d.NeedLogin || (d.Path=="" && d.Login.UserCode=="") {
 					<form method="post" action="/assistant/connect">

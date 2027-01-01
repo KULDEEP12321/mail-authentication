@@ -1,4 +1,5 @@
 {
+  "assistant.chatgpt_account": "Cont ChatGPT · {email}",
   "assistant.limit": "Cota inclusă pentru Codex nu este disponibilă.",
   "assistant.draft_failed": "Ciorna nu a putut fi salvată. Cererea a fost păstrată.",
   "assistant.title": "Asistent de e-mail",

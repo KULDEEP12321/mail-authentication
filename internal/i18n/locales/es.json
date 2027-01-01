@@ -1,4 +1,5 @@
 {
+  "assistant.chatgpt_account": "Cuenta de ChatGPT · {email}",
   "assistant.limit": "El uso incluido de Codex no está disponible.",
   "assistant.draft_failed": "No se pudo guardar el borrador. Tu solicitud sigue aquí.",
   "assistant.title": "Asistente de correo",
