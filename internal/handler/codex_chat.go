@@ -36,6 +36,8 @@ type chatRuntime struct {
 type transcript struct {
 	Revision                int
 	Messages                []codexchat.Message
+	ConfirmToken            string
+	LastDraft               *assistantRow
 	Pending, PendingDraftID string
 	DraftAttempt            *codexchat.Draft
 	ConfirmedAccount        string
@@ -174,6 +176,15 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		data.Prompt = prompt
 		data.Confirmed = c.ConfirmedAccount != "" && c.ConfirmedAccount == data.Subscription.ID
 		data.SheetID, _ = h.db.GetSetting(ctx, owner, activeSheetKey)
+		if data.SheetID != "" {
+			if sheet, e := h.readSheet(ctx, owner, data.SheetID); e == nil {
+				data.SheetName = sheet.Name
+				if data.SheetName == "" {
+					data.SheetName = i18n.T(ctx, "assistant.sheet")
+				}
+				data.SheetName += " · " + strconv.Itoa(len(sheet.Rows)) + " · " + data.SheetID[:min(8, len(data.SheetID))]
+			}
+		}
 		data.Revision = strconv.Itoa(c.Revision)
 		data.Messages = c.Messages
 		render()
@@ -212,6 +223,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.Pending != prompt || c.PendingDraftID == "" {
+		c.ConfirmToken = ""
 		c.DraftAttempt = nil
 		c.PendingDraftID = message.NewMessageID()
 	}
@@ -225,6 +237,48 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	confirmed := c.ConfirmedAccount
 	if confirmBilling {
 		confirmed = r.PostForm.Get("billing_account")
+	}
+	if cmd, arg := assistantAdminCommand(prompt); cmd == "disconnect account" || cmd == "confirm disconnect" || cmd == "revoke token" || cmd == "revoke app" {
+		action := assistantAdminActions[cmd]
+		scope := id
+		if action == "apps" || action == "tokens" {
+			scope = "*"
+		}
+		if e := h.allowAssistant(ctx, owner, action, scope); e != nil {
+			data.Notice = "assistant.permission_needed"
+			show(prompt)
+			return
+		}
+		if c.ConfirmToken == "" || c.ConfirmToken != r.PostForm.Get("confirm_action") {
+			if e := h.checkChatAccount(ctx, confirmed); e != nil {
+				data.Notice = "assistant.limit"
+				show(prompt)
+				return
+			}
+			c.ConfirmedAccount = confirmed
+			c.ConfirmToken = message.NewMessageID()
+			if e := save(); e != nil {
+				http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
+				return
+			}
+			data.ConfirmToken = c.ConfirmToken
+			data.ConfirmPrompt = prompt
+			switch cmd {
+			case "revoke app":
+				data.ConfirmInfo = i18n.T(ctx, "settings.mcp.revoke_app_detail", "app", arg)
+			case "revoke token":
+				data.ConfirmInfo = i18n.T(ctx, "settings.mcp.revoke_token_detail")
+			default:
+				data.ConfirmInfo = i18n.T(ctx, "settings.account.delete_before") + data.Email + i18n.T(ctx, "settings.account.delete_after")
+			}
+			show(prompt)
+			return
+		}
+		c.ConfirmToken = ""
+		if e := save(); e != nil {
+			http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
+			return
+		}
 	}
 	var answer codexchat.Answer
 	recovering := c.DraftAttempt != nil
@@ -243,6 +297,12 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer = codexchat.Answer{Draft: c.DraftAttempt, ConfirmedAccount: c.ConfirmedAccount}
+	} else if isDirectDraftSend(prompt, c.LastDraft) {
+		if err = h.checkChatAccount(ctx, confirmed); err == nil {
+			var reply string
+			reply, err = h.sendLastChatDraft(ctx, owner, id, c.LastDraft, save)
+			answer = codexchat.Answer{Reply: reply, ConfirmedAccount: confirmed}
+		}
 	} else if result, handled, opErr := h.assistantOperation(r, owner, id, prompt, confirmed, c.PendingDraftID); handled {
 		answer, err = result, opErr
 	} else {
@@ -304,6 +364,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		c.LastDraft = &assistantRow{AccountID: id, Sender: data.Email, Email: d.To, Subject: d.Subject, MessageID: c.PendingDraftID, State: "drafted"}
 		answer.Reply = i18n.T(ctx, "assistant.saved") + " · " + d.Subject
 		if d.To != "" {
 			answer.Reply += "\n" + d.To

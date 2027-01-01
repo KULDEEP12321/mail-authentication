@@ -217,11 +217,13 @@ This pilot uses the Codex App Server protocol shipped with CLI 0.180.0-alpha.5.1
 
 In **Mail assistant → Permissions**, select the Gmail accounts for each action and choose **Save**. New accounts start with every permission off. Select **Read mail** to ask for the latest inbox message and **Save draft** to create an unsent draft. The chat receives the selected address and up to 40 recent conversation messages, which may include mail you previously asked it to read.
 
-Open **Client sheet** to upload a CSV. Give each row an `email`. Optional columns are `sender`, `name`, `group`, `subject`, and `body`. Open a mailbox chat and use these commands:
+Open **Client sheet** to upload a CSV. Give each row an `email`. Optional columns are `sender`, `name`, `group`, `subject`, `body`, `cc`, and `bcc`. Attachments added in Gmail require review. Open a mailbox chat and use these commands:
 
 - `draft all: invite each client to a January review` prepares an individual draft per row. To distribute rows with a blank sender across your selected draft accounts, use `draft all and assign senders`.
 - `hold group: leads` keeps that group in draft for the current sender. `release group: leads` removes the rule for future checks.
-- `send the next 10` takes the next ten drafted rows in sheet order. Kuldeep checks current recipients, sender, attachments, group rules and sending permission for each row. It uses the latest subject and body. A held row keeps its draft.
+- `send the next 10` takes the next ten pending rows from the draft run in sheet order, including any held for review. Kuldeep checks current recipients, sender, attachments, group rules and sending permission for each row. It uses the latest subject and body. A held row keeps its draft.
 - `batch status` lists the outcome per client. `resume batch` continues an interrupted selection. `check unconfirmed deliveries` checks the sending accounts’ Sent folders for uncertain deliveries. Rows marked delivery unconfirmed are excluded from subsequent sends.
 
-The sheet and grants persist across mailbox conversations on this personal server. Reimporting the same file reopens its saved progress. For mailbox administration, commands include `list rules`, `label subject: receipt -> Receipts`, `list signatures`, `use signature: ID`, `pause sync`, `resume sync`, and `disconnect account`. With app-security permission you can list or revoke connected apps and personal tokens. Only the signed-in owner can change assistant grants in the Permissions panel.
+The sheet and grants persist across mailbox conversations on this personal server. Reimporting the same file reopens its saved progress. For mailbox administration, commands include `list rules`, `label subject: receipt -> Receipts`, `list signatures`, `use signature: ID`, `pause sync`, `resume sync`, and `disconnect account`. With app-security permission you can list or revoke connected apps and their access tokens, as well as personal tokens. Only the signed-in owner can change assistant grants in the Permissions panel.
+
+Use `send that draft` to send the addressed draft you last created in the current mailbox chat. For a held sheet row, fix the Gmail draft or its grant, then use `review row 2` to return that row to the selection. Use `check unconfirmed drafts` to find a draft by its unique message ID after a lost receipt.

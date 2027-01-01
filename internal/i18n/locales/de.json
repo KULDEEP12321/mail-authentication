@@ -1,4 +1,5 @@
 {
+  "assistant.specify_draft": "Erstelle zuerst einen Entwurf mit Empfänger und schreibe dann „send that draft“.",
   "assistant.upload_first": "Lade zuerst die Kunden-CSV hoch.",
   "assistant.running": "Ein Stapel läuft. Den Fortschritt siehst du in der Kundentabelle.",
   "assistant.sheet_changed": "Die aktive Tabelle hat sich geändert. Öffne den Chat erneut.",
@@ -26,7 +27,7 @@
   "assistant.csv_error": "CSV-Format, E-Mail-Adressen und Spalten prüfen. Maximal 1.000 Zeilen und 1 MiB.",
   "assistant.permission_needed": "Erlaube diese Aktion für dieses Konto unter Berechtigungen.",
   "assistant.sheet": "Kundenliste",
-  "assistant.sheet.help": "CSV mit der Spalte email hochladen. Optionale Spalten: sender, name, group, subject, body.",
+  "assistant.sheet.help": "CSV mit der Spalte email hochladen. Optionale Spalten: sender, name, group, subject, body, cc, bcc.",
   "assistant.permissions": "Berechtigungen",
   "assistant.commands": "Tabellenbefehle",
   "assistant.permissions_changed": "Berechtigungen wurden geändert. Auswahl prüfen und erneut speichern.",

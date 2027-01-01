@@ -78,9 +78,9 @@ func (h *Handler) runAssistantAdmin(r *http.Request, owner, id, cmd, arg string)
 	case "label subject":
 		subject, label, ok := strings.Cut(arg, " -> ")
 		if !ok || strings.TrimSpace(subject) == "" || strings.TrimSpace(label) == "" {
-			return "label subject: receipt -> Receipts", nil
+			return i18n.T(ctx, "server.error.invalid_form") + " · label subject: … -> …", nil
 		}
-		rule := models.MailRule{Name: "Label " + subject, Enabled: true, AccountsChosen: true, AccountIDs: []string{id}, Conditions: []models.MailRuleCondition{{Field: models.MailRuleFieldSubject, Operator: models.MailRuleOpContains, Value: subject}}, Actions: []models.MailRuleAction{{Kind: models.MailRuleActionLabel, Label: label}}}
+		rule := models.MailRule{Name: i18n.T(ctx, "rules.label") + " · " + subject, Enabled: true, AccountsChosen: true, AccountIDs: []string{id}, Conditions: []models.MailRuleCondition{{Field: models.MailRuleFieldSubject, Operator: models.MailRuleOpContains, Value: subject}}, Actions: []models.MailRuleAction{{Kind: models.MailRuleActionLabel, Label: label}}}
 		if _, err := h.db.CreateAssistantMailRule(ctx, owner, rule, h.signatureGuard); err != nil {
 			return "", err
 		}
@@ -123,7 +123,7 @@ func (h *Handler) runAssistantAdmin(r *http.Request, owner, id, cmd, arg string)
 		if err != nil {
 			return "", err
 		}
-		if cmd == "disconnect account" || !strings.EqualFold(arg, a.Email) {
+		if arg != "" && !strings.EqualFold(arg, a.Email) {
 			return i18n.T(ctx, "assistant.disconnect_confirm", "command", "confirm disconnect: "+a.Email), nil
 		}
 		res, err := h.mcpInvoke(ctx, mcpRequest{Method: "DELETE", Path: "/api/accounts/{id}", PathValues: map[string]string{"id": id}})
@@ -153,9 +153,7 @@ func (h *Handler) runAssistantAdmin(r *http.Request, owner, id, cmd, arg string)
 			return "", err
 		}
 		for _, t := range tokens {
-			if t.Kind == "personal" {
-				lines = append(lines, t.Name+" · "+t.ID)
-			}
+			lines = append(lines, t.Name+" · "+t.ID)
 		}
 	case "revoke token":
 		if err := h.db.RevokeMCPToken(ctx, owner, arg, h.mcpAccessAudit(r, auth.AuthEventAITokenRevoked)); err != nil {

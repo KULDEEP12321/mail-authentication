@@ -1,4 +1,5 @@
 {
+  "assistant.specify_draft": "请先创建带收件人的草稿，然后输入“send that draft”。",
   "assistant.upload_first": "请先上传客户 CSV。",
   "assistant.running": "批次正在运行。请查看客户表中的进度。",
   "assistant.sheet_changed": "当前表格已更改。请重新打开对话。",
@@ -26,7 +27,7 @@
   "assistant.csv_error": "请检查 CSV 格式、邮箱地址和表头。最多 1,000 行，最大 1 MiB。",
   "assistant.permission_needed": "请在权限中为此账号允许此操作。",
   "assistant.sheet": "客户表",
-  "assistant.sheet.help": "上传包含 email 列的 CSV 文件。可选列: sender, name, group, subject, body.",
+  "assistant.sheet.help": "上传包含 email 列的 CSV 文件。可选列: sender, name, group, subject, body, cc, bcc.",
   "assistant.permissions": "权限",
   "assistant.commands": "表格命令",
   "assistant.permissions_changed": "权限已更改。请检查当前选择并重新保存。",

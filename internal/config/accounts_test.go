@@ -405,6 +405,9 @@ func TestDeleteAccountOnlyDeletesMarkedDeletingRows(t *testing.T) {
 		t.Fatalf("active account count = %d, want 1", count)
 	}
 
+	if err := db.SaveAssistantGrants(ctx, "default", storage.AssistantGrants{Actions: map[string][]string{"send": {"acc_active"}}}); err != nil {
+		t.Fatal(err)
+	}
 	if err := store.MarkAccountDeleting(ctx, "acc_active"); err != nil {
 		t.Fatalf("MarkAccountDeleting() error = %v", err)
 	}
@@ -417,6 +420,14 @@ func TestDeleteAccountOnlyDeletesMarkedDeletingRows(t *testing.T) {
 	if count != 0 {
 		t.Fatalf("deleted account count = %d, want 0", count)
 	}
+	if _, err := db.Write().ExecContext(ctx, "INSERT INTO accounts(id,user_id,provider,email_address) VALUES('acc_active','default','gmail','user@gmail.com')"); err != nil {
+		t.Fatal(err)
+	}
+	g, err := db.AssistantGrants(ctx, "default")
+	if err != nil || g.Allows("send", "acc_active") {
+		t.Fatalf("reconnected account retained send permission: %v", err)
+	}
+
 }
 
 func TestAccountDeletionStatusIsScopedAndTracksCompletion(t *testing.T) {

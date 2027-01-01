@@ -1,4 +1,5 @@
 {
+  "assistant.specify_draft": "Prepare a draft with its recipient first, then say “send that draft”.",
   "assistant.upload_first": "Upload your client CSV first.",
   "assistant.running": "A batch is running. Open Client sheet for progress.",
   "assistant.sheet_changed": "The active sheet changed. Reopen the conversation.",
@@ -26,7 +27,7 @@
   "assistant.csv_error": "Check the CSV format, email addresses and headers. Maximum 1,000 rows and 1 MiB.",
   "assistant.permission_needed": "Open Permissions to allow this action for this account.",
   "assistant.sheet": "Client sheet",
-  "assistant.sheet.help": "Upload a CSV with an email column. Optional columns: sender, name, group, subject, body.",
+  "assistant.sheet.help": "Upload a CSV with an email column. Optional columns: sender, name, group, subject, body, cc, bcc.",
   "assistant.permissions": "Permissions",
   "assistant.commands": "Sheet commands",
   "assistant.permissions_changed": "Permissions changed in another tab. Review the current selection and save again.",
