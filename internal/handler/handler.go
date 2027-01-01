@@ -709,7 +709,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/accounts/{id}/deletion-status", h.handleAccountDeletionStatus)
 	mux.HandleFunc("GET /api/accounts/{id}/mailbox-size", h.handleMailboxSize)
 	mux.HandleFunc("GET /settings", h.handleSettings)
-	mux.HandleFunc("GET /settings/{tab}", h.handleSettingsTab)
+	mux.HandleFunc("GET /settings/{tab}", settingsPageResponse(h.handleSettingsTab))
 	mux.HandleFunc("GET "+views.SettingsSearchPath, h.handleSettingsSearch)
 	mux.HandleFunc("POST /api/settings/about/update-check", h.handleAboutUpdateCheck)
 	mux.HandleFunc("GET /settings/about/licenses", h.handleAboutLicenses)
@@ -4265,6 +4265,20 @@ func (h *Handler) handleSettingsSearch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = views.SettingsSearchResults(scope).Render(ctx, w)
+}
+
+// settingsPageResponse keeps browsers and proxies from reusing an in-page
+// Settings fragment as the full document when a user goes back or reloads.
+func settingsPageResponse(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("Vary", "HX-Request, HX-Target, HX-History-Restore-Request")
+		w.Header().Set("Cache-Control", "private, no-store")
+		if r.Header.Get("HX-History-Restore-Request") == "true" {
+			r = r.Clone(r.Context())
+			r.Header.Del("HX-Request")
+		}
+		next(w, r)
+	}
 }
 
 func (h *Handler) handleSettingsTab(w http.ResponseWriter, r *http.Request) {
