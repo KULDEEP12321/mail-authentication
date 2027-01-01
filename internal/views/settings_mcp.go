@@ -12,9 +12,10 @@ import (
 // MCPSettingsData is what Settings > Advanced > AI access shows.
 type MCPSettingsData struct {
 	// Enabled is whether the user may use AI access (mcpAllowed).
-	Enabled  bool
-	Endpoint string
-	Scopes   []string
+	PersonalChat bool
+	Enabled      bool
+	Endpoint     string
+	Scopes       []string
 	// Mailboxes are the user's mailboxes, to limit a new token to some.
 	Mailboxes []MCPMailboxChoice
 	Tokens    []MCPTokenRow

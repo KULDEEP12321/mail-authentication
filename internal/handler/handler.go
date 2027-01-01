@@ -59,6 +59,8 @@ import (
 )
 
 type Handler struct {
+	chatProvider        chatProvider
+	chatState           *chatRuntime
 	db                  *storage.DB
 	userStorage         *storage.AccountRouting
 	settingsRouting     *storage.AccountRouting // users' own settings stores, for the base handler (see withSettingsDB)
@@ -659,6 +661,7 @@ func (h *Handler) RegisterRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/accounts/{id}/shared-mailboxes/name", h.handleSetSharedMailboxName)
 	h.registerMCPRoutes(mux)
 	h.registerMCPSettingsRoutes(mux)
+	h.registerChatRoutes(mux)
 	h.registerMCPOAuthRoutes(mux)
 	mux.HandleFunc("POST /api/accounts/{id}/identities/refresh", h.handleRefreshAccountIdentities)
 	mux.HandleFunc("POST /api/accounts/{id}/identities/smtp-test", h.handleTestIdentitySMTP)
