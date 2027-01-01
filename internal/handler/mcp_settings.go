@@ -100,6 +100,7 @@ func (h *Handler) mcpSettingsData(r *http.Request) (views.MCPSettingsData, error
 		return data, err
 	}
 	data.Enabled = true
+	data.PersonalChat = h.personalChat()
 	if h.mcpNeedsVerification(r) {
 		data.VerifyURL = mcpVerifyURL(mcpSettingsPath)
 	}

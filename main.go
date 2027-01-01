@@ -8,6 +8,7 @@ import (
 	"kuldeep/internal/auditoperator"
 	"kuldeep/internal/auth"
 	"kuldeep/internal/authoperator"
+	"kuldeep/internal/handler"
 	"kuldeep/internal/server"
 	"os"
 	"os/signal"
@@ -23,6 +24,11 @@ func main() {
 	defer stop()
 	serverExit := 0
 	exitCode := runApplication(ctx, os.Args[1:], os.Stdout, os.Stderr, func() {
+		if err := handler.CheckBrowserAssets(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			serverExit = 1
+			return
+		}
 		if auth.LoadConfig("").AuthenticationMode() == auth.ModeManaged {
 			if err := server.RunManaged(ctx, os.Stdout, os.Stderr); err != nil {
 				fmt.Fprintf(os.Stderr, "Kuldeep startup or shutdown failed: %v\n", err)
