@@ -521,3 +521,32 @@ func TestListMailRuleActivity(t *testing.T) {
 		t.Fatalf("another user's activity = %+v", runs)
 	}
 }
+
+func TestAssistantLabelRuleFollowsCurrentGrantAfterEdit(t *testing.T) {
+	db := newMailRulesTestDB(t, "gmail")
+	ctx := t.Context()
+	rule, err := db.CreateAssistantMailRule(ctx, "default", models.MailRule{
+		Name: "Receipts", Enabled: true, AccountsChosen: true, AccountIDs: []string{"acc"}, Conditions: fromBakery(), Actions: []models.MailRuleAction{{Kind: "label", Label: "Bread"}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rule.Name = "Updated"
+	rule.Tags = []string{"Purchases"}
+	if _, err = db.SaveMailRuleGuarded(ctx, "default", rule, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, grant := range []string{`{"Actions":{"rules":["acc"]}}`, `{"Actions":{}}`} {
+		if err := db.SetSetting(ctx, "default", AssistantGrantKey, grant); err != nil {
+			t.Fatal(err)
+		}
+		id := arrive(t, db, "inbox", SyncMessage{MessageID: []string{"<allowed@example.org>", "<revoked@example.org>"}[i], FromEmail: "news@harbor-bakery.example", Subject: "Bread"})
+		if _, err := db.ApplyPendingMailRules(ctx, "acc"); err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := db.Read().QueryRow("SELECT COUNT(*) FROM label_mutation_queue WHERE message_id=? AND label_name='Bread'", id).Scan(&n); err != nil || n != 1-i {
+			t.Fatalf("grant step %d queued %d labels: %v", i, n, err)
+		}
+	}
+}

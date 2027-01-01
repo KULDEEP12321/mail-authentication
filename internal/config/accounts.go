@@ -1777,8 +1777,19 @@ func (s *AccountStore) DeleteAccountWithProgress(ctx context.Context, accountID 
 		}
 	}
 
-	result, err := s.db.Write().ExecContext(ctx, `DELETE FROM accounts WHERE id = ? AND COALESCE(is_deleting, 0) = 1`, accountID)
+	tx, err := s.db.Write().BeginTx(ctx, nil)
 	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := storage.ForgetAssistantMailbox(ctx, tx, accountID); err != nil {
+		return err
+	}
+	result, err := tx.ExecContext(ctx, `DELETE FROM accounts WHERE id = ? AND COALESCE(is_deleting, 0) = 1`, accountID)
+	if err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
 		return err
 	}
 	if progress != nil {

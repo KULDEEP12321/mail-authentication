@@ -27,6 +27,8 @@ type chatProvider interface {
 	Chat(context.Context, codexchat.Input) (codexchat.Answer, error)
 }
 type chatRuntime struct {
+	worker      sync.Mutex
+	grants      sync.RWMutex
 	turn        sync.Mutex
 	login       sync.Mutex
 	cancelLogin context.CancelFunc
@@ -46,7 +48,7 @@ func (h *Handler) registerChatRoutes(mux *http.ServeMux) {
 	if h.chatProvider == nil {
 		h.chatProvider = codexchat.Client{Path: codexchat.Locate()}
 	}
-	for _, pattern := range []string{"GET /assistant", "POST /assistant/connect", "GET /assistant/{account}", "POST /assistant/{account}"} {
+	for _, pattern := range []string{"GET /assistant", "GET /assistant/sheet", "POST /assistant/sheet", "GET /assistant/permissions", "POST /assistant/permissions", "POST /assistant/connect", "GET /assistant/{account}", "POST /assistant/{account}"} {
 		mux.HandleFunc(pattern, h.handleChat)
 	}
 }
@@ -81,7 +83,11 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if r.Method == "POST" {
-		r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+		limit := int64(128 << 10)
+		if r.URL.Path == "/assistant/sheet" {
+			limit = sheetLimit + (64 << 10)
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		if err := r.ParseForm(); err != nil {
 			http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
 			return
@@ -106,6 +112,14 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 				data.Name = a.Name
 			}
 		}
+	}
+	if r.URL.Path == "/assistant/sheet" {
+		h.assistantSheetPage(w, r, owner, data)
+		return
+	}
+	if r.URL.Path == "/assistant/permissions" {
+		h.assistantPermissions(w, r, owner, data)
+		return
 	}
 	if id != "" && data.Email == "" {
 		http.NotFound(w, r)
@@ -159,6 +173,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 
 		data.Prompt = prompt
 		data.Confirmed = c.ConfirmedAccount != "" && c.ConfirmedAccount == data.Subscription.ID
+		data.SheetID, _ = h.db.GetSetting(ctx, owner, activeSheetKey)
 		data.Revision = strconv.Itoa(c.Revision)
 		data.Messages = c.Messages
 		render()
@@ -216,6 +231,11 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	if recovering {
 		// A previous request may already have committed at Gmail. A negative
 		// search can be stale, so never replay the create for this request.
+		if err := h.allowAssistant(ctx, owner, "draft", id); err != nil {
+			data.Notice = "assistant.permission_needed"
+			show(c.Pending)
+			return
+		}
 		found, lookupErr := h.chatDraftExists(ctx, id, c.PendingDraftID)
 		if lookupErr != nil || !found {
 			data.Notice = "assistant.draft_failed"
@@ -223,6 +243,8 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer = codexchat.Answer{Draft: c.DraftAttempt, ConfirmedAccount: c.ConfirmedAccount}
+	} else if result, handled, opErr := h.assistantOperation(r, owner, id, prompt, confirmed, c.PendingDraftID); handled {
+		answer, err = result, opErr
 	} else {
 		answer, err = h.chatProvider.Chat(ctx, codexchat.Input{
 			Mailbox: data.Email, History: c.Messages, Prompt: prompt, ConfirmedAccount: confirmed,
@@ -249,7 +271,21 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.ConfirmedAccount = answer.ConfirmedAccount
+	if answer.ReadLatest {
+		answer.Draft = nil
+		answer.Reply, err = h.assistantLatest(ctx, owner, id)
+		if err != nil {
+			answer.Reply = assistantActionError(ctx, err)
+		}
+	}
 	if d := answer.Draft; d != nil {
+		h.chatState.grants.RLock()
+		defer h.chatState.grants.RUnlock()
+		if err := h.allowAssistant(ctx, owner, "draft", id); err != nil {
+			data.Notice = "assistant.permission_needed"
+			show(c.Pending)
+			return
+		}
 		if !recovering {
 			c.DraftAttempt = d
 			if err := save(); err != nil {
