@@ -18,7 +18,7 @@
   "assistant.unavailable": "Codex indisponível. Verifique a CLI do Codex no servidor e recarregue a página.",
   "assistant.billing": "Verifiquei que gastos extras e compras automáticas de créditos estão desativados no ChatGPT.",
   "assistant.busy": "Uma conversa está sendo atualizada. Tente novamente em instantes.",
-  "assistant.stale": "A conversa mudou. Recarregue a página.",
+  "assistant.stale": "Esta conversa foi atualizada. Confira as últimas mensagens abaixo antes de continuar.",
   "assistant.saved": "Rascunho salvo",
   "about.field.branch": "Branch",
   "about.field.built_with": "Compilado com",

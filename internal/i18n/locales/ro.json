@@ -18,7 +18,7 @@
   "assistant.unavailable": "Codex nu este disponibil. Verifică utilitarul Codex CLI pe server și reîncarcă pagina.",
   "assistant.billing": "Am verificat că plățile suplimentare și achizițiile automate de credite sunt dezactivate în ChatGPT.",
   "assistant.busy": "Se actualizează o conversație. Reîncearcă în curând.",
-  "assistant.stale": "Conversația s-a schimbat. Reîncarcă pagina.",
+  "assistant.stale": "Conversația a fost actualizată. Citește ultimele mesaje înainte de a continua.",
   "assistant.saved": "Ciornă salvată",
   "about.field.branch": "Ramură",
   "about.field.built_with": "Compilat cu",
