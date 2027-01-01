@@ -13,7 +13,7 @@ func TestSubscriptionAllowsOnlyIncludedPersonalUsage(t *testing.T) {
 		want       bool
 	}{
 		{"included", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, true},
-		{"missing cap", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
+		{"missing cap", `{"ordinaryUsageAllowed":true,"rateLimits":{"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, true},
 		{"unlimited cap", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"unlimited"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
 		{"positive cap", `{"ordinaryUsageAllowed":true,"rateLimits":{"individualLimit":{"limit":"1"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},
 		{"no remaining allowance", `{"ordinaryUsageAllowed":false,"rateLimits":{"individualLimit":{"limit":"0.00"},"planType":"pro","credits":{"hasCredits":false,"unlimited":false}}}`, false},

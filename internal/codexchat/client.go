@@ -129,8 +129,8 @@ func (p *process) read() (packet, error) {
 			return packet{}, err
 		}
 		if v.Method == "account/rateLimits/updated" {
-			var update Allowance
-			if json.Unmarshal(v.Params, &update) != nil || update.RateLimits.IndividualLimit == nil || update.RateLimits.blocked() {
+			var update struct{ RateLimits *usageSnapshot }
+			if json.Unmarshal(v.Params, &update) != nil || update.RateLimits == nil || update.RateLimits.blocked() {
 				return packet{}, ErrPaused
 			}
 		}
