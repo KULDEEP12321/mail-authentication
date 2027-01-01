@@ -1,4 +1,5 @@
 {
+  "assistant.chatgpt_account": "ChatGPT 账户 · {email}",
   "assistant.limit": "Codex 套餐内的用量当前不可用。",
   "assistant.draft_failed": "无法保存草稿。你的请求已保留。",
   "assistant.title": "邮件助手",
