@@ -1231,15 +1231,16 @@ type LabelSyncRunStats struct {
 }
 
 type LabelMutationQueueEntry struct {
-	ID           int64
-	AccountID    string
-	MessageID    int64
-	FolderID     string
-	ProviderType string
-	Operation    string
-	LabelName    string
-	Attempts     int
-	LastError    string
+	AssistantRule bool
+	ID            int64
+	AccountID     string
+	MessageID     int64
+	FolderID      string
+	ProviderType  string
+	Operation     string
+	LabelName     string
+	Attempts      int
+	LastError     string
 }
 
 type Recipient struct {
@@ -3772,7 +3773,7 @@ func (db *DB) ListDueLabelMutations(ctx context.Context, accountID, providerType
 		limit = 100
 	}
 	rows, err := db.Read().QueryContext(ctx, `
-		SELECT id, account_id, message_id, folder_id, provider_type, operation, label_name, attempts, last_error
+		SELECT id, account_id, message_id, folder_id, provider_type, operation, label_name, attempts, last_error, COALESCE(action_rule_id,'') GLOB ?
 		FROM label_mutation_queue
 		WHERE account_id = ? AND provider_type = ? AND next_attempt_at <= ?
 		  AND EXISTS (
@@ -3780,7 +3781,7 @@ func (db *DB) ListDueLabelMutations(ctx context.Context, accountID, providerType
 			WHERE a.id = label_mutation_queue.account_id AND COALESCE(a.is_deleting, 0) = 0 AND u.status = 'active'
 		  )
 		ORDER BY next_attempt_at ASC, id ASC
-		LIMIT ?`, accountID, providerType, formatDBTime(time.Now().UTC()), limit)
+		LIMIT ?`, assistantRulePrefix+"*", accountID, providerType, formatDBTime(time.Now().UTC()), limit)
 	if err != nil {
 		return nil, err
 	}
@@ -3789,7 +3790,7 @@ func (db *DB) ListDueLabelMutations(ctx context.Context, accountID, providerType
 	var entries []LabelMutationQueueEntry
 	for rows.Next() {
 		var entry LabelMutationQueueEntry
-		if err := rows.Scan(&entry.ID, &entry.AccountID, &entry.MessageID, &entry.FolderID, &entry.ProviderType, &entry.Operation, &entry.LabelName, &entry.Attempts, &entry.LastError); err != nil {
+		if err := rows.Scan(&entry.ID, &entry.AccountID, &entry.MessageID, &entry.FolderID, &entry.ProviderType, &entry.Operation, &entry.LabelName, &entry.Attempts, &entry.LastError, &entry.AssistantRule); err != nil {
 			return nil, err
 		}
 		entries = append(entries, entry)

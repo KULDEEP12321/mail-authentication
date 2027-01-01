@@ -101,6 +101,9 @@ func ownMailLoginPath(path string) bool {
 // many people at once, and to a group's members, name each of them.
 func sessionCSRFFormLimit(path string) int64 {
 	// A chat prompt allows 12 KB of text, which may be percent-encoded in a form.
+	if path == "/assistant/sheet" {
+		return (1 << 20) + (64 << 10)
+	}
 	if strings.HasPrefix(path, "/assistant/") {
 		return 48 << 10
 	}
@@ -125,6 +128,12 @@ func requestCSRFToken(r *http.Request) (string, bool) {
 			return "", false
 		}
 		return values[0], true
+	}
+	if r.URL.Path == "/assistant/sheet" && strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		r.Body = http.MaxBytesReader(nil, r.Body, (1<<20)+(64<<10))
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			return "", false
+		}
 	}
 	if err := r.ParseForm(); err != nil {
 		return "", false

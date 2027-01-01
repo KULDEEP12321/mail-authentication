@@ -515,6 +515,15 @@ func (r *mailRuleRunner) run(ctx context.Context, messageID int64, arrival, trig
 	}
 	moved := ""
 	for _, rule := range r.rules {
+		if strings.HasPrefix(rule.ID, assistantRulePrefix) {
+			g, err := r.db.AssistantGrants(ctx, r.owner)
+			if err != nil {
+				return outcome, err
+			}
+			if !g.Allows("rules", r.accountID) || slices.ContainsFunc(rule.Actions, func(a models.MailRuleAction) bool { return a.Kind != models.MailRuleActionLabel }) {
+				continue
+			}
+		}
 		if r.aged {
 			arrival = r.agedArrival(rule, m)
 		}

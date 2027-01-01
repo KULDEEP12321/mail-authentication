@@ -19,6 +19,7 @@ import (
 	"kuldeep/internal/codexchat"
 	"kuldeep/internal/mailauth"
 	"kuldeep/internal/providers"
+	"kuldeep/internal/storage"
 )
 
 type chatPilotFake struct {
@@ -134,6 +135,9 @@ func chatGmailFixture(t *testing.T, subject string, lostReply bool) (*Handler, f
 	if _, err := db.Write().Exec(`UPDATE accounts SET provider='gmail', provider_account_id='sub' WHERE id='victim-account'`); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.SetSetting(t.Context(), "owner", assistantGrantKey, `{"Revision":1,"Actions":{"draft":["victim-account"]}}`); err != nil {
+		t.Fatal(err)
+	}
 	expires := time.Now().Add(time.Hour)
 	h.mailboxAuth = mailauth.New(&mailauth.Config{}, db, testMailboxCredentialKey)
 	if err := h.mailboxAuth.UpsertOAuthAccount(t.Context(), "victim-account", providers.OAuthGoogle, "sub", "fake-token", "fake-refresh", "Bearer", &expires, "https://mail.google.com/"); err != nil {
@@ -231,5 +235,57 @@ func TestChatRecoversGmailDraftAfterLostReceipt(t *testing.T) {
 	}
 	if len(fake.inputs) != 1 {
 		t.Fatalf("generated %d times", len(fake.inputs))
+	}
+}
+
+func TestAssistantSendsOnlyTheAddressedDraftInThisChat(t *testing.T) {
+	h, _ := chatGmailFixture(t, "Garden reminder", false)
+	fake := &chatPilotFake{answer: codexchat.Answer{Reply: "Draft", ConfirmedAccount: "pilot", Draft: &codexchat.Draft{To: "client@example.org", Subject: "Garden reminder", Body: "Visit on Friday."}}}
+	h.chatProvider = fake
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+	ask := func(prompt, rev string) {
+		form := url.Values{"prompt": {prompt}, "revision": {rev}, "included_only": {"yes"}, "billing_account": {"pilot"}}
+		r := httptest.NewRequest("POST", "/assistant/victim-account", strings.NewReader(form.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, ownerRequest(r))
+		if w.Code != 303 {
+			t.Fatalf("chat %s: %d", rev, w.Code)
+		}
+	}
+	ask("Draft a garden reminder for client@example.org", "0")
+	ask("send that draft", "1") // only draft permission so far
+	if err := h.db.SaveAssistantGrants(t.Context(), "owner", storage.AssistantGrants{Revision: 1, Actions: map[string][]string{"send": {"victim-account"}}}); err != nil {
+		t.Fatal(err)
+	}
+	var sends atomic.Int32
+	remote := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fake-token" {
+			t.Error("wrong account")
+		}
+		switch r.Method + " " + r.URL.Path {
+		case "GET /users/me/drafts":
+			if !strings.HasPrefix(r.URL.Query().Get("q"), "rfc822msgid:") {
+				t.Error("missing saved message ID")
+			}
+			io.WriteString(w, `{"drafts":[{"id":"draft-of-this-chat"}]}`)
+		case "GET /users/me/drafts/draft-of-this-chat":
+			raw := base64.RawURLEncoding.EncodeToString([]byte("From: owner@example.com\r\nTo: client@example.org\r\nSubject: Garden reminder\r\nContent-Type: text/plain\r\n\r\nVisit on Saturday."))
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": "draft-of-this-chat", "message": map[string]string{"raw": raw}})
+		case "POST /users/me/drafts/send":
+			sends.Add(1)
+			io.WriteString(w, `{"id":"sent"}`)
+		default:
+			t.Errorf("unexpected call: %s", r.URL.Path)
+			w.WriteHeader(404)
+		}
+	}))
+	defer remote.Close()
+	gmailAPIBaseURL = remote.URL
+	ask("send that draft", "2")
+	ask("send that draft", "3")
+	if sends.Load() != 1 || len(fake.inputs) != 1 {
+		t.Fatalf("got %d sends, %d model turns", sends.Load(), len(fake.inputs))
 	}
 }

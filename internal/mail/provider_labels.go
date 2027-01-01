@@ -1227,6 +1227,16 @@ func (o *SyncOrchestrator) replayGmailLabelMutationQueue(ctx context.Context, ac
 }
 
 func (o *SyncOrchestrator) applyQueuedGmailLabelMutation(ctx context.Context, token string, entry storage.LabelMutationQueueEntry) error {
+	if entry.AssistantRule {
+		if o.db == nil {
+			return errors.New("assistant rule requires the personal mailbox database")
+		}
+		allowed, err := o.db.AuthorizeQueuedAssistantLabel(ctx, entry)
+		if err != nil || !allowed {
+			return err
+		}
+	}
+
 	info, err := o.queuedMessageMutationInfo(ctx, entry)
 	if err != nil || info == nil {
 		return err

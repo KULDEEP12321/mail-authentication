@@ -5,24 +5,39 @@ import (
 	"kuldeep/components/button"
 	"kuldeep/components/checkbox"
 	"kuldeep/components/copybutton"
+	"kuldeep/components/dialog"
 	"kuldeep/components/icon"
+	"kuldeep/components/input"
 	"kuldeep/components/textarea"
 	"kuldeep/internal/assetver"
 	"kuldeep/internal/auth"
 	"kuldeep/internal/codexchat"
 	"kuldeep/internal/i18n"
 	"net/url"
+	"slices"
 )
 
 type ChatMailbox struct{ ID, Name, Email string }
+type ChatAction struct {
+	Name, Label string
+	Global      bool
+}
+type ChatSheetRow struct{ Sender, Email, Status, Detail string }
 type ChatPageData struct {
-	Settings                                    map[string]string
-	Subscription                                codexchat.Account
-	Name, Email, Path, Notice, Prompt, Revision string
-	Confirmed, NeedLogin                        bool
-	Login                                       codexchat.SignIn
-	Accounts                                    []ChatMailbox
-	Messages                                    []codexchat.Message
+	SheetName, ConfirmPrompt, ConfirmInfo, ConfirmToken string
+	SheetID, BatchProgress, BatchPause                  string
+	Sheet                                               bool
+	SheetRows                                           []ChatSheetRow
+	Permissions                                         bool
+	Actions                                             []ChatAction
+	Grants                                              map[string][]string
+	Settings                                            map[string]string
+	Subscription                                        codexchat.Account
+	Name, Email, Path, Notice, Prompt, Revision         string
+	Confirmed, NeedLogin                                bool
+	Login                                               codexchat.SignIn
+	Accounts                                            []ChatMailbox
+	Messages                                            []codexchat.Message
 }
 
 templ ChatPage(d ChatPageData) {
@@ -52,6 +67,20 @@ templ ChatPage(d ChatPageData) {
 				<aside class="flex min-w-0 flex-col items-start gap-3">
 					<span class="inline-flex size-10 items-center justify-center rounded-lg border bg-card text-primary">@icon.BotMessageSquare(icon.Props{Class: "size-5"})</span>
 					<h1 class="font-serif text-3xl font-semibold">{ i18n.T(ctx,"assistant.title") }</h1>
+					if !d.Sheet {
+						@button.Button(button.Props{Href: "/assistant/sheet", Variant: button.VariantOutline}) {
+							{ i18n.T(ctx,"assistant.sheet") }
+						}
+					}
+					if !d.Permissions {
+						@button.Button(button.Props{Href: "/assistant/permissions", Variant: button.VariantOutline}) {
+							{ i18n.T(ctx,"assistant.permissions") }
+						}
+					} else {
+						@button.Button(button.Props{Href: "/assistant", Variant: button.VariantOutline}) {
+							{ i18n.T(ctx,"assistant.open") }
+						}
+					}
 					if d.Subscription.Email!="" {
 						<p class="break-all text-sm text-muted-foreground">{ i18n.T(ctx,"assistant.chatgpt_account","email",d.Subscription.Email) }</p>
 					}
@@ -62,6 +91,49 @@ templ ChatPage(d ChatPageData) {
 				<div class="settings-card flex min-w-0 flex-col gap-5 rounded-lg border bg-card p-5 text-card-foreground sm:p-6">
 					if d.Notice!="" {
 						<p role="status" class="rounded-md border bg-muted p-3 text-sm">{ i18n.T(ctx,d.Notice) }</p>
+					}
+					if d.Path != "" || d.Sheet {
+						<details class="rounded-md border p-3 text-sm">
+							<summary>{ i18n.T(ctx,"assistant.commands") }</summary>
+							<ul class="space-y-1 py-2">
+								for _, cmd := range []string{"draft the next 10: …","draft all and assign senders","send the next 10","hold group: …","batch status","resume batch","check unconfirmed deliveries","check unconfirmed drafts","review row 2"} {
+									<li><code>{ cmd }</code></li>
+								}
+							</ul>
+						</details>
+					}
+					if d.SheetName!="" {
+						<p class="text-sm">{ i18n.T(ctx,"assistant.sheet") } · { d.SheetName }</p>
+					}
+					if d.ConfirmToken!="" {
+						@dialog.Dialog(dialog.Props{DefaultOpen: true}) {
+							@dialog.Content() {
+								@dialog.Title() {
+									{ d.ConfirmPrompt }
+								}
+								@dialog.Description() {
+									{ d.ConfirmInfo }
+								}
+								<form method="post" action={ templ.SafeURL(d.Path) } class="flex gap-2">
+									<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
+									<input type="hidden" name="revision" value={ d.Revision }/>
+									<input type="hidden" name="prompt" value={ d.ConfirmPrompt }/>
+									<input type="hidden" name="confirm_action" value={ d.ConfirmToken }/>
+									@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive}) {
+										{ i18n.T(ctx,"admin.role.confirm") }
+									}
+									@button.Button(button.Props{Href: d.Path, Variant: button.VariantOutline}) {
+										{ i18n.T(ctx,"common.cancel") }
+									}
+								</form>
+							}
+						}
+					}
+					if d.Sheet {
+						@chatSheet(d)
+					}
+					if d.Permissions {
+						@chatPermissions(d)
 					}
 					if d.NeedLogin {
 						<h2 class="text-lg font-semibold">{ i18n.T(ctx,"assistant.login") }</h2>
@@ -108,6 +180,7 @@ templ ChatPage(d ChatPageData) {
 						} else if d.Subscription.ID!="" && d.Notice!="assistant.unavailable" {
 							<form method="post" action={ templ.SafeURL(d.Path) } class="flex flex-col items-start gap-3 border-t pt-4">
 								<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
+								<input type="hidden" name="sheet_id" value={ d.SheetID }/>
 								<input type="hidden" name="revision" value={ d.Revision }/>
 								if !d.Confirmed {
 									<input type="hidden" name="billing_account" value={ d.Subscription.ID }/>
@@ -143,4 +216,62 @@ templ chatLoginButton(change bool) {
 			}
 		}
 	</form>
+}
+
+templ chatPermissions(d ChatPageData) {
+	<h2 class="text-lg font-semibold">{ i18n.T(ctx,"assistant.permissions") }</h2>
+	<form method="post" action="/assistant/permissions" class="space-y-4">
+		<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/assistant/permissions") }/>
+		<input type="hidden" name="version" value={ d.Revision }/>
+		for _,a:=range d.Actions {
+			<fieldset class="space-y-2 rounded-lg border p-3">
+				<legend class="px-1 text-sm font-semibold">{ i18n.T(ctx,a.Label) }</legend>
+				if a.Global {
+					@chatGrant(a.Name, "*", i18n.T(ctx, "assistant.app_access"), d)
+				} else {
+					<div class="flex items-center gap-2 text-sm">
+						@checkbox.Checkbox(checkbox.Props{ID: "all-" + a.Name, Group: a.Name, GroupParent: true})
+						<label for={ "all-" + a.Name }>{ i18n.T(ctx,"contacts.book_sort.select_all") }</label>
+					</div>
+					for _,m:=range d.Accounts {
+						@chatGrant(a.Name, m.ID, m.Name+" · "+m.Email, d)
+					}
+				}
+			</fieldset>
+		}
+		@button.Button(button.Props{Type: button.TypeSubmit}) {
+			{ i18n.T(ctx,"common.save") }
+		}
+	</form>
+}
+
+templ chatGrant(action, id, label string, d ChatPageData) {
+	<div class="flex items-center gap-2 text-sm">
+		@checkbox.Checkbox(checkbox.Props{ID: action + "-" + id, Name: action, Value: id, Group: action, DefaultChecked: slices.Contains(d.Grants[action], id)})
+		<label for={ action + "-" + id }>{ label }</label>
+	</div>
+}
+
+templ chatSheet(d ChatPageData) {
+	<h2 class="text-lg font-semibold">{ i18n.T(ctx,"assistant.sheet") }</h2>
+	<a href="/assistant" class="underline">{ i18n.T(ctx,"assistant.open") }</a>
+	<form method="post" action="/assistant/sheet" enctype="multipart/form-data" class="space-y-3">
+		<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/assistant/sheet") }/>
+		<label for="client-sheet" class="block text-sm">{ i18n.T(ctx,"assistant.sheet.help") }</label>
+		@input.Input(input.Props{ID: "client-sheet", Type: "file", Name: "sheet", Accept: ".csv,text/csv", Required: true})
+		@button.Button(button.Props{Type: button.TypeSubmit}) {
+			{ i18n.T(ctx,"common.save") }
+		}
+	</form>
+	if d.BatchProgress!="" {
+		<p role="status">{ d.BatchProgress } { d.BatchPause }</p>
+		@button.Button(button.Props{Href: "/assistant/sheet", Variant: button.VariantOutline}) {
+			{ i18n.T(ctx,"settings.operations.refresh") }
+		}
+	}
+	<ol class="divide-y">
+		for _,r:=range d.SheetRows {
+			<li class="break-words py-2 text-sm"><strong>{ r.Email }</strong> · { r.Sender }<div>{ r.Status } { r.Detail }</div></li>
+		}
+	</ol>
 }
