@@ -330,7 +330,7 @@ func (h *Handler) RegisterUserStorageRoutes(ctx context.Context, mux *http.Serve
 	private("GET /settings/operations/content", routed.handleSettingsMailOperationsContent)
 	private("GET /settings/operations/actions/{id}", routed.handleSettingsMailActionChanges)
 	private("GET /settings", routed.handleSettings)
-	private("GET /settings/{tab}", routed.handleSettingsTab)
+	private("GET /settings/{tab}", settingsPageResponse(routed.handleSettingsTab))
 	private("GET "+views.SettingsSearchPath, routed.handleSettingsSearch)
 	// The About page's update check and license texts read nothing of the
 	// user's, so they need no storage.
@@ -350,9 +350,13 @@ func (h *Handler) RegisterUserStorageRoutes(ctx context.Context, mux *http.Serve
 			webmail(w, r)
 		})
 	})
-	private("GET /settings/accounts", routed.handleUserAccountSettings)
-	private("GET /settings/sync", func(w http.ResponseWriter, r *http.Request) { routed.handleUserSyncSettingsView(w, r, "sync") })
-	private("GET /settings/contacts", func(w http.ResponseWriter, r *http.Request) { routed.handleUserSyncSettingsView(w, r, "contacts") })
+	private("GET /settings/accounts", settingsPageResponse(routed.handleUserAccountSettings))
+	private("GET /settings/sync", settingsPageResponse(func(w http.ResponseWriter, r *http.Request) {
+		routed.handleUserSyncSettingsView(w, r, "sync")
+	}))
+	private("GET /settings/contacts", settingsPageResponse(func(w http.ResponseWriter, r *http.Request) {
+		routed.handleUserSyncSettingsView(w, r, "contacts")
+	}))
 	private("GET /api/accounts/{id}/deletion-status", routed.handleUserAccountDeletionStatus)
 	private("GET /api/accounts/{id}/mailbox-size", routed.handleMailboxSize)
 	if option.Accounts != nil {

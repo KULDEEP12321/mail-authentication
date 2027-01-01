@@ -197,3 +197,50 @@ func TestAllowRemoteContentHasALimit(t *testing.T) {
 		t.Fatalf("a request of a megabyte = %d, want %d", code, http.StatusBadRequest)
 	}
 }
+
+func TestSettingsAccountsHistoryLoadsFullPage(t *testing.T) {
+	h, _ := newAccountOwnershipTestHandler(t)
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	for _, test := range []struct {
+		name           string
+		hxRequest      bool
+		historyRestore bool
+		wantFullPage   bool
+	}{
+		{name: "browser navigation", wantFullPage: true},
+		{name: "in-page navigation", hxRequest: true},
+		{name: "history restore", hxRequest: true, historyRestore: true, wantFullPage: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "/settings/accounts", nil)
+			if test.hxRequest {
+				request.Header.Set("HX-Request", "true")
+				request.Header.Set("HX-Target", "settings-content")
+			}
+			if test.historyRestore {
+				request.Header.Set("HX-History-Restore-Request", "true")
+			}
+			response := httptest.NewRecorder()
+			mux.ServeHTTP(response, ownerRequest(request))
+
+			body := response.Body.String()
+			if response.Code != http.StatusOK || !strings.Contains(body, `id="settings-content"`) {
+				t.Fatalf("Accounts response = %d, expected the settings content", response.Code)
+			}
+			if fullPage := strings.Contains(body, `data-settings-sidebar`) && strings.Contains(body, `/assets/css/output.css`); fullPage != test.wantFullPage {
+				t.Errorf("full page = %t, want %t", fullPage, test.wantFullPage)
+			}
+			if got := response.Header().Get("Cache-Control"); got != "private, no-store" {
+				t.Errorf("Cache-Control = %q, want private, no-store", got)
+			}
+			vary := strings.Join(response.Header().Values("Vary"), ",")
+			for _, header := range []string{"HX-Request", "HX-Target", "HX-History-Restore-Request"} {
+				if !strings.Contains(vary, header) {
+					t.Errorf("Vary = %q, missing %q", vary, header)
+				}
+			}
+		})
+	}
+}
