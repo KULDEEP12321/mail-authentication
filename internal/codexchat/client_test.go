@@ -82,6 +82,7 @@ func serveTestProtocol(args []string) int {
 			case strings.Contains(string(msg.Params), "terminal limit"):
 				emit(`{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"codexErrorInfo":"rateLimitExceeded"}}}}`)
 			default:
+				emit(`{"method":"account/rateLimits/updated","params":{"rateLimits":{"primary":{"usedPercent":25}}}}`)
 				emit(`{"method":"item/completed","params":{"item":{"type":"agentMessage","text":"{\"reply\":\"Friday\",\"draft\":null}"}}}`)
 				emit(`{"method":"turn/completed","params":{"turn":{"status":"completed"}}}`)
 			}

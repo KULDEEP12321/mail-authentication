@@ -85,7 +85,7 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 		t.Fatal("replayed stale turn")
 	}
 	fake.err = codexchat.ErrPaused
-	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"2"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 200 || !strings.Contains(w.Body.String(), "Included usage is unavailable") {
+	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"2"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 200 || !strings.Contains(w.Body.String(), "Chat paused. Kuldeep could not confirm") {
 		t.Fatal("missing pause notice")
 	}
 	if w := call("GET", path, nil); strings.Contains(w.Body.String(), `id="chat-prompt"`) || !strings.Contains(w.Body.String(), "Keep this prompt") {

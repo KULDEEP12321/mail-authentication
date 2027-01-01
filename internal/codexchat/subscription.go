@@ -30,7 +30,7 @@ func (a Allowance) Included() bool {
 		return false
 	}
 	r := a.RateLimits
-	if r.IndividualLimit == nil || r.blocked() {
+	if r.blocked() {
 		return false
 	}
 	c := r.Credits
