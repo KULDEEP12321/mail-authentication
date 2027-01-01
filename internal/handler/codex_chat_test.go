@@ -81,8 +81,18 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 	if len(fake.inputs) != 2 || len(fake.inputs[1].History) != 2 || fake.inputs[1].History[1].Text != "The reminder is for Friday." {
 		t.Fatalf("missing follow-up history: %+v", fake.inputs)
 	}
-	if w := call("POST", path, url.Values{"prompt": {"replayed"}, "revision": {"1"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 409 || len(fake.inputs) != 2 {
+	stale := call("POST", path, url.Values{"prompt": {"Review <Friday>"}, "revision": {"1"}})
+	if stale.Code != http.StatusConflict || len(fake.inputs) != 2 {
 		t.Fatal("replayed stale turn")
+	}
+	for _, want := range []string{`name="revision" value="2"`, "Which day did you say?", "Review &lt;Friday&gt;</textarea>", `role="status"`} {
+		if !strings.Contains(stale.Body.String(), want) {
+			t.Fatalf("stale response missing %q", want)
+		}
+	}
+	replay := call("POST", path, url.Values{"prompt": {"Which day did you say?"}, "revision": {"1"}})
+	if replay.Code != http.StatusSeeOther || replay.Header().Get("Location") != path || len(fake.inputs) != 2 {
+		t.Fatal("resubmitting a completed turn should reopen the current chat")
 	}
 	fake.err = codexchat.ErrPaused
 	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"2"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 200 || !strings.Contains(w.Body.String(), "Chat paused. Kuldeep could not confirm") {

@@ -18,7 +18,7 @@
   "assistant.unavailable": "Codex 不可用。请检查服务器上的 Codex CLI，然后重新加载。",
   "assistant.billing": "我已确认 ChatGPT 的额外支出和自动购买点数功能已关闭。",
   "assistant.busy": "对话正在更新，请稍后重试。",
-  "assistant.stale": "对话已更改，请刷新页面。",
+  "assistant.stale": "对话已更新。请先查看下方的最新消息，再继续对话。",
   "assistant.saved": "草稿已保存",
   "about.field.branch": "分支",
   "about.field.built_with": "构建工具",

@@ -72,8 +72,10 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data := views.ChatPageData{Settings: h.db.GetUISettings(ctx, owner)}
+	responseStatus := http.StatusOK
 	render := func() {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(responseStatus)
 		if err := views.ChatPage(data).Render(ctx, w); err != nil {
 			log.Printf("render mail assistant: %v", err)
 		}
@@ -116,7 +118,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		case errors.Is(statusErr, codexchat.ErrSignIn):
 			data.NeedLogin = true
 		case errors.Is(statusErr, codexchat.ErrPaused):
-			if data.Notice == "" {
+			if data.Notice == "" || data.Notice == "assistant.stale" {
 				data.Notice = "assistant.limit"
 			}
 		case statusErr != nil:
@@ -150,33 +152,41 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 		return h.db.SetSetting(ctx, owner, key, string(b))
 	}
-	show := func() {
+	show := func(prompt string) {
 		if r.Method == http.MethodPost {
 			readStatus()
 		}
 
-		data.Prompt = c.Pending
+		data.Prompt = prompt
 		data.Confirmed = c.ConfirmedAccount != "" && c.ConfirmedAccount == data.Subscription.ID
 		data.Revision = strconv.Itoa(c.Revision)
 		data.Messages = c.Messages
 		render()
 	}
 	if r.Method == "GET" {
-		show()
+		show(c.Pending)
 		return
 	}
+	prompt := strings.TrimSpace(r.PostForm.Get("prompt"))
 	rev, err := strconv.Atoi(r.PostForm.Get("revision"))
 	if err != nil || rev != c.Revision {
-		http.Error(w, i18n.T(ctx, "assistant.stale"), 409)
+		// A browser can replay a completed submission when the user goes back.
+		if n := len(c.Messages); err == nil && rev < c.Revision && n >= 2 &&
+			c.Messages[n-2].Role == "user" && c.Messages[n-2].Text == prompt {
+			http.Redirect(w, r, data.Path, http.StatusSeeOther)
+			return
+		}
+		responseStatus = http.StatusConflict
+		data.Notice = "assistant.stale"
+		show(prompt)
 		return
 	}
 	confirmBilling := r.PostForm.Get("included_only") == "yes"
 	if c.ConfirmedAccount == "" && !confirmBilling {
 		data.Notice = "assistant.billing"
-		show()
+		show(c.Pending)
 		return
 	}
-	prompt := strings.TrimSpace(r.PostForm.Get("prompt"))
 	// HTML textarea maxlength counts UTF-16 code units.
 	promptUnits := 0
 	for _, char := range prompt {
@@ -209,7 +219,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		found, lookupErr := h.chatDraftExists(ctx, id, c.PendingDraftID)
 		if lookupErr != nil || !found {
 			data.Notice = "assistant.draft_failed"
-			show()
+			show(c.Pending)
 			return
 		}
 		answer = codexchat.Answer{Draft: c.DraftAttempt, ConfirmedAccount: c.ConfirmedAccount}
@@ -235,7 +245,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			data.Notice = "assistant.unavailable"
 			log.Printf("mail assistant provider: %v", err)
 		}
-		show()
+		show(c.Pending)
 		return
 	}
 	c.ConfirmedAccount = answer.ConfirmedAccount
@@ -254,7 +264,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			receipt, draftErr := h.mcpCompose(scope, owner, input, url.Values{"draft_id": {c.PendingDraftID}}, "", true)
 			if draftErr != nil || receipt.DraftID == "" {
 				data.Notice = "assistant.draft_failed"
-				show()
+				show(c.Pending)
 				return
 			}
 		}

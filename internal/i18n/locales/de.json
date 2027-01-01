@@ -18,7 +18,7 @@
   "assistant.unavailable": "Codex ist nicht verfügbar. Prüfe die Codex-CLI auf dem Server und lade die Seite neu.",
   "assistant.billing": "Ich habe geprüft, dass zusätzliche Ausgaben und automatische Guthabenkäufe in ChatGPT deaktiviert sind.",
   "assistant.busy": "Eine Unterhaltung wird aktualisiert. Gleich erneut versuchen.",
-  "assistant.stale": "Die Unterhaltung hat sich geändert. Bitte neu laden.",
+  "assistant.stale": "Dieser Chat wurde aktualisiert. Lies die neuesten Nachrichten unten, bevor du fortfährst.",
   "assistant.saved": "Entwurf gespeichert",
   "about.field.branch": "Zweig",
   "about.field.built_with": "Erstellt mit",

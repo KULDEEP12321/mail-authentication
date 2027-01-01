@@ -18,7 +18,7 @@
   "assistant.unavailable": "Codex is unavailable. Check that the server has a compatible Codex CLI installed, then reload.",
   "assistant.billing": "I verified that extra spending and automatic credit purchases are off in ChatGPT.",
   "assistant.busy": "A conversation is being updated. Try again shortly.",
-  "assistant.stale": "This conversation has changed. Reload before continuing.",
+  "assistant.stale": "This chat was updated. Review the latest messages below before continuing.",
   "assistant.saved": "Draft saved",
   "about.field.branch": "Branch",
   "about.field.built_with": "Built with",

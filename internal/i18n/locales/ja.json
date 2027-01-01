@@ -18,7 +18,7 @@
   "assistant.unavailable": "Codex が利用できません。サーバーの Codex CLI を確認して再読み込みしてください。",
   "assistant.billing": "ChatGPT の追加支出とクレジット自動購入が無効であることを確認しました。",
   "assistant.busy": "会話を更新しています。少し待って再試行してください。",
-  "assistant.stale": "会話が変更されました。再読み込みしてください。",
+  "assistant.stale": "会話が更新されました。続ける前に、以下の最新のメッセージを確認してください。",
   "assistant.saved": "下書きを保存しました",
   "about.field.branch": "ブランチ",
   "about.field.built_with": "Goのバージョン",
