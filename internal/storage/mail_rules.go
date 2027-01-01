@@ -205,6 +205,16 @@ func (db *DB) GetMailRule(ctx context.Context, userID, ruleID string) (models.Ma
 // name to find it by should its ID change. Its tags become what rule.Tags
 // holds, each spelled as the owner's other rules spell it.
 func (db *DB) SaveMailRuleGuarded(ctx context.Context, userID string, rule models.MailRule, guard func(*sql.Tx) error) (models.MailRule, error) {
+	return db.saveMailRuleGuarded(ctx, userID, rule, guard, "rul_")
+}
+
+// CreateAssistantMailRule marks the rule's origin in its immutable ID so
+// changes to its name or tags cannot remove the execution-time grant check.
+func (db *DB) CreateAssistantMailRule(ctx context.Context, userID string, rule models.MailRule, guard func(*sql.Tx) error) (models.MailRule, error) {
+	rule.ID = ""
+	return db.saveMailRuleGuarded(ctx, userID, rule, guard, assistantRulePrefix)
+}
+func (db *DB) saveMailRuleGuarded(ctx context.Context, userID string, rule models.MailRule, guard func(*sql.Tx) error, newIDPrefix string) (models.MailRule, error) {
 	if err := mailrules.Validate(&rule); err != nil {
 		return models.MailRule{}, err
 	}
@@ -218,7 +228,7 @@ func (db *DB) SaveMailRuleGuarded(ctx context.Context, userID string, rule model
 			return models.MailRule{}, err
 		}
 	}
-	saved, err := saveMailRuleTx(ctx, tx, userID, rule)
+	saved, err := saveMailRuleTx(ctx, tx, userID, rule, newIDPrefix)
 	if err != nil {
 		return models.MailRule{}, err
 	}
@@ -262,7 +272,7 @@ func (db *DB) ImportMailRulesGuarded(ctx context.Context, userID string, rules [
 			return ErrTooManyMailRules
 		}
 		for _, rule := range rules {
-			stored, err := saveMailRuleTx(ctx, tx, userID, rule)
+			stored, err := saveMailRuleTx(ctx, tx, userID, rule, "rul_")
 			if err != nil {
 				return fmt.Errorf("rule %q: %w", rule.Name, err)
 			}
@@ -383,7 +393,7 @@ func findMissingMailRuleFoldersTx(ctx context.Context, tx *sql.Tx, accountID str
 
 // saveMailRuleTx stores a rule already checked, as SaveMailRuleGuarded
 // says.
-func saveMailRuleTx(ctx context.Context, tx *sql.Tx, userID string, rule models.MailRule) (models.MailRule, error) {
+func saveMailRuleTx(ctx context.Context, tx *sql.Tx, userID string, rule models.MailRule, newIDPrefix string) (models.MailRule, error) {
 	for _, accountID := range rule.AccountIDs {
 		var owned bool
 		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE id = ? AND user_id = ? AND COALESCE(is_deleting, 0) = 0)`,
@@ -455,7 +465,7 @@ func saveMailRuleTx(ctx context.Context, tx *sql.Tx, userID string, rule models.
 		if count >= mailrules.MaxRulesPerOwner {
 			return models.MailRule{}, ErrTooManyMailRules
 		}
-		rule.ID = "rul_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+		rule.ID = newIDPrefix + strings.ReplaceAll(uuid.NewString(), "-", "")
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO mail_rules (id, user_id, accounts_chosen, name, enabled, match_all, stop_processing, conditions_json, actions_json, sort_order)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM mail_rules WHERE user_id = ?))`,

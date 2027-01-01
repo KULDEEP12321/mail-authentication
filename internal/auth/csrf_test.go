@@ -1,8 +1,10 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -222,5 +224,40 @@ func TestTrackCSRFTokensRecordsIssuedTokens(t *testing.T) {
 	ctx = contextWithSessionCSRF(ctx, "session-bearer")
 	if CSRFToken(ctx, "POST", "/auth/logout") == "" || !issued() {
 		t.Fatal("issued token not recorded")
+	}
+}
+
+func TestAssistantCSVFormKeepsUploadAfterCheckingSession(t *testing.T) {
+	const path = "/assistant/sheet"
+	ctx := contextWithSessionCSRF(t.Context(), "test-session")
+	var data bytes.Buffer
+	form := multipart.NewWriter(&data)
+	if err := form.WriteField(CSRFFormFieldName, CSRFToken(ctx, http.MethodPost, path)); err != nil {
+		t.Fatal(err)
+	}
+	part, err := form.CreateFormFile("sheet", "clients.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const content = "email\nclient@example.org"
+	if _, err = io.WriteString(part, content); err != nil {
+		t.Fatal(err)
+	}
+	if err = form.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, path, &data)
+	r.Header.Set("Content-Type", form.FormDataContentType())
+	if !validSessionCSRF(r) {
+		t.Fatal("session rejected a valid client sheet upload")
+	}
+	file, _, err := r.FormFile("sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	b, err := io.ReadAll(file)
+	if err != nil || string(b) != content {
+		t.Fatalf("parsed file: %q, %v", b, err)
 	}
 }

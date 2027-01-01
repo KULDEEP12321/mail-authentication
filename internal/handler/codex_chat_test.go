@@ -134,6 +134,9 @@ func chatGmailFixture(t *testing.T, subject string, lostReply bool) (*Handler, f
 	if _, err := db.Write().Exec(`UPDATE accounts SET provider='gmail', provider_account_id='sub' WHERE id='victim-account'`); err != nil {
 		t.Fatal(err)
 	}
+	if err := db.SetSetting(t.Context(), "owner", assistantGrantKey, `{"Revision":1,"Actions":{"draft":["victim-account"]}}`); err != nil {
+		t.Fatal(err)
+	}
 	expires := time.Now().Add(time.Hour)
 	h.mailboxAuth = mailauth.New(&mailauth.Config{}, db, testMailboxCredentialKey)
 	if err := h.mailboxAuth.UpsertOAuthAccount(t.Context(), "victim-account", providers.OAuthGoogle, "sub", "fake-token", "fake-refresh", "Bearer", &expires, "https://mail.google.com/"); err != nil {
