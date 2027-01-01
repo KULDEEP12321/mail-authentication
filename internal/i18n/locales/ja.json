@@ -1,4 +1,5 @@
 {
+  "assistant.specify_draft": "宛先のある下書きを作成してから「send that draft」と入力してください。",
   "assistant.upload_first": "顧客CSVを先にアップロードしてください。",
   "assistant.running": "処理中です。顧客シートで進捗を確認できます。",
   "assistant.sheet_changed": "シートが変わりました。会話を開き直してください。",
@@ -26,7 +27,7 @@
   "assistant.csv_error": "CSVの形式、アドレス、列名を確認してください。上限は1,000行、1 MiBです。",
   "assistant.permission_needed": "「権限」でこのアカウントの操作を許可してください。",
   "assistant.sheet": "顧客リスト",
-  "assistant.sheet.help": "email 列を含む CSV をアップロードしてください。任意の列: sender, name, group, subject, body.",
+  "assistant.sheet.help": "email 列を含む CSV をアップロードしてください。任意の列: sender, name, group, subject, body, cc, bcc.",
   "assistant.permissions": "権限",
   "assistant.commands": "シートのコマンド",
   "assistant.permissions_changed": "権限が変更されました。選択内容を確認して再度保存してください。",

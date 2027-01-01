@@ -60,13 +60,37 @@ func (h *Handler) runSheet(ctx context.Context, owner, sheetID, prompt, confirme
 	}
 	command, brief, _ := strings.Cut(prompt, ":")
 	cmd := strings.ToLower(strings.TrimSpace(command))
+	if strings.HasPrefix(cmd, "review row ") {
+		n, err := strconv.Atoi(strings.TrimPrefix(cmd, "review row "))
+		if err != nil || n < 1 || n > len(rec.Rows) {
+			return i18n.T(ctx, "server.error.invalid_form"), nil
+		}
+		row := &rec.Rows[n-1]
+		if row.State == "held" {
+			if row.DraftID != "" {
+				row.State = "drafted"
+			} else {
+				row.State = "ready"
+			}
+			row.SendSelected = false
+			row.Detail = ""
+			if err := h.saveSheet(ctx, owner, &rec); err != nil {
+				return "", err
+			}
+		}
+		return sheetReport(ctx, rec.Rows, []int{n - 1}), nil
+	}
 	if cmd == "batch status" {
 		return sheetReport(ctx, rec.Rows, nil), nil
 	}
-	if cmd == "check unconfirmed deliveries" {
+	if cmd == "check unconfirmed deliveries" || cmd == "check unconfirmed drafts" {
 		for i := range rec.Rows {
 			row := &rec.Rows[i]
-			if row.State != "delivery unconfirmed" {
+			if cmd == "check unconfirmed drafts" && row.State == "draft unconfirmed" {
+				h.reconcileSheetDraft(ctx, owner, row)
+				continue
+			}
+			if cmd != "check unconfirmed deliveries" || row.State != "delivery unconfirmed" {
 				continue
 			}
 			h.reconcileSheetDelivery(ctx, owner, row)
@@ -90,8 +114,11 @@ func (h *Handler) runSheet(ctx context.Context, owner, sheetID, prompt, confirme
 		}
 		job := &sheetJob{Mode: args[1], Assign: args[3] != "", RequestID: requestID, Brief: strings.TrimSpace(brief)}
 		for i, row := range rec.Rows {
-			if job.Mode == "draft" && row.State == "ready" || job.Mode == "send" && row.State == "drafted" {
+			if job.Mode == "draft" && row.State == "ready" || job.Mode == "send" && !row.SendSelected && row.State != "ready" && row.State != "sent" && row.State != "delivery unconfirmed" {
 				job.Indexes = append(job.Indexes, i)
+				if job.Mode == "send" {
+					rec.Rows[i].SendSelected = true
+				}
 				if len(job.Indexes) == count {
 					break
 				}
@@ -184,6 +211,10 @@ func (h *Handler) sheetStep(ctx context.Context, owner, confirmed string, s *she
 		h.reconcileSheetDelivery(ctx, owner, row)
 		return nil
 	}
+	if mode == "draft" && row.State == "draft unconfirmed" {
+		h.reconcileSheetDraft(ctx, owner, row)
+		return nil
+	}
 	if mode == "draft" && row.State != "ready" || mode == "send" && row.State != "drafted" {
 		return nil
 	}
@@ -266,7 +297,7 @@ func (h *Handler) sheetStep(ctx context.Context, owner, confirmed string, s *she
 	}
 	token, err := h.assistantGmailToken(ctx, id)
 	if err != nil {
-		row.State = "held"
+		row.SendSelected = false
 		row.Detail = i18n.T(ctx, "assistant.disconnected")
 		return nil
 	}
@@ -288,6 +319,14 @@ func (h *Handler) sheetStep(ctx context.Context, owner, confirmed string, s *she
 		if err != nil {
 			row.State = "held"
 			row.Detail = i18n.T(ctx, "assistant.check_draft")
+			if errors.Is(err, errAssistantTemporary) {
+				row.State = "drafted"
+				row.SendSelected = false
+			}
+			var change *draftAddressChange
+			if errors.As(err, &change) {
+				row.Detail = i18n.T(ctx, "assistant.check_address") + " " + change.field + " · " + change.latest
+			}
 			if errors.Is(err, errAssistantEnvelope) {
 				row.Detail = i18n.T(ctx, "assistant.check_address")
 			}
@@ -308,6 +347,24 @@ func (h *Handler) sheetStep(ctx context.Context, owner, confirmed string, s *she
 	}
 	return nil
 }
+func (h *Handler) reconcileSheetDraft(ctx context.Context, owner string, row *assistantRow) {
+	h.chatState.grants.RLock()
+	defer h.chatState.grants.RUnlock()
+	if h.allowAssistant(ctx, owner, "draft", row.AccountID) != nil {
+		return
+	}
+	token, err := h.assistantGmailToken(ctx, row.AccountID)
+	if err != nil {
+		return
+	}
+	if id, err := gmailFindDraft(ctx, token, row.MessageID); err == nil {
+		row.DraftID = id
+		row.State = "drafted"
+		row.Detail = ""
+		row.SendSelected = false
+	}
+}
+
 func (h *Handler) reconcileSheetDelivery(ctx context.Context, owner string, row *assistantRow) {
 	h.chatState.grants.RLock()
 	defer h.chatState.grants.RUnlock()
@@ -325,11 +382,18 @@ func groupRuleKey(id, group string) string {
 	return "assistant_group_" + strconv.Itoa(len(id)) + "_" + id + "_" + strings.ToLower(strings.TrimSpace(group))
 }
 func isSheetCommand(s string) bool {
+	if strings.HasPrefix(strings.ToLower(s), "review row ") {
+		return true
+	}
 	command, _, hasBrief := strings.Cut(s, ":")
 	if hasBrief {
 		return strings.HasPrefix(strings.ToLower(strings.TrimSpace(command)), "draft ") && batchCommand.MatchString(strings.TrimSpace(command))
 	}
-	return batchCommand.MatchString(s) || slices.Contains([]string{"batch status", "resume batch", "check unconfirmed deliveries"}, strings.ToLower(s))
+	command = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(command, "please ")))
+	if strings.HasPrefix(command, "send ") && !(strings.Contains(command, "next ") || strings.Contains(command, "rows") || strings.Contains(command, "clients") || strings.Contains(command, "drafts") || strings.Contains(command, "emails")) {
+		return false
+	}
+	return batchCommand.MatchString(s) || slices.Contains([]string{"batch status", "resume batch", "check unconfirmed deliveries", "check unconfirmed drafts"}, strings.ToLower(s))
 }
 func (h *Handler) assistantOperation(r *http.Request, owner, id, prompt, confirmed, requestID string) (codexchat.Answer, bool, error) {
 	sheet := isSheetCommand(prompt)

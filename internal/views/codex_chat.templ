@@ -5,7 +5,9 @@ import (
 	"kuldeep/components/button"
 	"kuldeep/components/checkbox"
 	"kuldeep/components/copybutton"
+	"kuldeep/components/dialog"
 	"kuldeep/components/icon"
+	"kuldeep/components/input"
 	"kuldeep/components/textarea"
 	"kuldeep/internal/assetver"
 	"kuldeep/internal/auth"
@@ -22,19 +24,20 @@ type ChatAction struct {
 }
 type ChatSheetRow struct{ Sender, Email, Status, Detail string }
 type ChatPageData struct {
-	SheetID, BatchProgress, BatchPause          string
-	Sheet                                       bool
-	SheetRows                                   []ChatSheetRow
-	Permissions                                 bool
-	Actions                                     []ChatAction
-	Grants                                      map[string][]string
-	Settings                                    map[string]string
-	Subscription                                codexchat.Account
-	Name, Email, Path, Notice, Prompt, Revision string
-	Confirmed, NeedLogin                        bool
-	Login                                       codexchat.SignIn
-	Accounts                                    []ChatMailbox
-	Messages                                    []codexchat.Message
+	SheetName, ConfirmPrompt, ConfirmInfo, ConfirmToken string
+	SheetID, BatchProgress, BatchPause                  string
+	Sheet                                               bool
+	SheetRows                                           []ChatSheetRow
+	Permissions                                         bool
+	Actions                                             []ChatAction
+	Grants                                              map[string][]string
+	Settings                                            map[string]string
+	Subscription                                        codexchat.Account
+	Name, Email, Path, Notice, Prompt, Revision         string
+	Confirmed, NeedLogin                                bool
+	Login                                               codexchat.SignIn
+	Accounts                                            []ChatMailbox
+	Messages                                            []codexchat.Message
 }
 
 templ ChatPage(d ChatPageData) {
@@ -93,11 +96,38 @@ templ ChatPage(d ChatPageData) {
 						<details class="rounded-md border p-3 text-sm">
 							<summary>{ i18n.T(ctx,"assistant.commands") }</summary>
 							<ul class="space-y-1 py-2">
-								for _, cmd := range []string{"draft the next 10: …","draft all and assign senders","send the next 10","hold group: …","batch status","resume batch","check unconfirmed deliveries"} {
+								for _, cmd := range []string{"draft the next 10: …","draft all and assign senders","send the next 10","hold group: …","batch status","resume batch","check unconfirmed deliveries","check unconfirmed drafts","review row 2"} {
 									<li><code>{ cmd }</code></li>
 								}
 							</ul>
 						</details>
+					}
+					if d.SheetName!="" {
+						<p class="text-sm">{ i18n.T(ctx,"assistant.sheet") } · { d.SheetName }</p>
+					}
+					if d.ConfirmToken!="" {
+						@dialog.Dialog(dialog.Props{DefaultOpen: true}) {
+							@dialog.Content() {
+								@dialog.Title() {
+									{ d.ConfirmPrompt }
+								}
+								@dialog.Description() {
+									{ d.ConfirmInfo }
+								}
+								<form method="post" action={ templ.SafeURL(d.Path) } class="flex gap-2">
+									<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
+									<input type="hidden" name="revision" value={ d.Revision }/>
+									<input type="hidden" name="prompt" value={ d.ConfirmPrompt }/>
+									<input type="hidden" name="confirm_action" value={ d.ConfirmToken }/>
+									@button.Button(button.Props{Type: button.TypeSubmit, Variant: button.VariantDestructive}) {
+										{ i18n.T(ctx,"admin.role.confirm") }
+									}
+									@button.Button(button.Props{Href: d.Path, Variant: button.VariantOutline}) {
+										{ i18n.T(ctx,"common.cancel") }
+									}
+								</form>
+							}
+						}
 					}
 					if d.Sheet {
 						@chatSheet(d)
@@ -204,7 +234,7 @@ templ chatPermissions(d ChatPageData) {
 						<label for={ "all-" + a.Name }>{ i18n.T(ctx,"contacts.book_sort.select_all") }</label>
 					</div>
 					for _,m:=range d.Accounts {
-						@chatGrant(a.Name, m.ID, m.Email, d)
+						@chatGrant(a.Name, m.ID, m.Name+" · "+m.Email, d)
 					}
 				}
 			</fieldset>
@@ -228,7 +258,7 @@ templ chatSheet(d ChatPageData) {
 	<form method="post" action="/assistant/sheet" enctype="multipart/form-data" class="space-y-3">
 		<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", "/assistant/sheet") }/>
 		<label for="client-sheet" class="block text-sm">{ i18n.T(ctx,"assistant.sheet.help") }</label>
-		<input id="client-sheet" type="file" name="sheet" accept=".csv,text/csv" required/>
+		@input.Input(input.Props{ID: "client-sheet", Type: "file", Name: "sheet", Accept: ".csv,text/csv", Required: true})
 		@button.Button(button.Props{Type: button.TypeSubmit}) {
 			{ i18n.T(ctx,"common.save") }
 		}

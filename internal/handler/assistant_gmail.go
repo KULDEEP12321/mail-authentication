@@ -11,11 +11,35 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"slices"
 	"strings"
+	"time"
 
 	gomail "github.com/emersion/go-message/mail"
 	"kuldeep/internal/mail/message"
 )
+
+var errAssistantTemporary = errors.New("could not reach Gmail")
+
+type draftAddressChange struct{ field, latest string }
+
+func (c *draftAddressChange) Error() string { return "changed " + c.field }
+
+func gmailFindDraft(ctx context.Context, token, messageID string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	q := url.Values{"q": {"rfc822msgid:" + strings.Trim(messageID, "<>")}, "maxResults": {"2"}}
+	var result struct{ Drafts []struct{ ID string } }
+	err := doGoogleJSON(ctx, http.MethodGet, gmailAPIBaseURL+"/users/me/drafts?"+q.Encode(), token, nil, &result)
+	if err != nil {
+		return "", err
+	}
+	if len(result.Drafts) != 1 || result.Drafts[0].ID == "" {
+		return "", errors.New("no unique Gmail draft")
+	}
+	return result.Drafts[0].ID, nil
+}
 
 var errAssistantEnvelope = errors.New("changed sender or recipients")
 var errAssistantAttachments = errors.New("changed attachments")
@@ -162,7 +186,10 @@ func (h *Handler) assistantLatest(ctx context.Context, owner, id string) (string
 	return fmt.Sprintf("%s\n%s · %s\n%s", headers["subject"], headers["from"], headers["date"], body), nil
 }
 func gmailSheetCreate(ctx context.Context, token string, row *assistantRow, subject, body string) (string, error) {
-	msg := &message.OutgoingMessage{FromEmail: row.Sender, To: []*mail.Address{{Address: row.Email, Name: row.Name}}, Subject: subject, TextBody: body, MessageID: row.MessageID}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	msg := &message.OutgoingMessage{FromEmail: row.Sender, To: []*mail.Address{{Address: row.Email, Name: row.Name}}, CC: row.CC, Bcc: row.BCC, Subject: subject, TextBody: body, MessageID: row.MessageID}
 	raw, err := message.BuildMIMEMessageForGraph(msg)
 	if err != nil {
 		return "", err
@@ -175,8 +202,14 @@ func gmailSheetCreate(ctx context.Context, token string, row *assistantRow, subj
 	return created.ID, err
 }
 func gmailSheetSnapshot(ctx context.Context, token string, row *assistantRow) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
 	var d gmailAPIDraftResponse
 	err := doGoogleJSONWithLimit(ctx, http.MethodGet, gmailAPIBaseURL+"/users/me/drafts/"+url.PathEscape(row.DraftID)+"?format=raw", token, nil, &d, 4<<20)
+	if err != nil && !googleAPIStatus(err, http.StatusNotFound) {
+		return nil, fmt.Errorf("%w: %v", errAssistantTemporary, err)
+	}
 	if err != nil || d.ID != row.DraftID {
 		return nil, errors.New("Could not verify the current Gmail draft.")
 	}
@@ -188,13 +221,33 @@ func gmailSheetSnapshot(ctx context.Context, token string, row *assistantRow) ([
 	if err != nil {
 		return nil, err
 	}
-	if !strings.EqualFold(msg.FromEmail, row.Sender) || len(msg.To) != 1 || !strings.EqualFold(msg.To[0].Address, row.Email) || len(msg.CC)+len(msg.Bcc) != 0 {
-		return nil, errAssistantEnvelope
+	if !strings.EqualFold(msg.FromEmail, row.Sender) {
+		return nil, &draftAddressChange{"From", msg.FromEmail}
+	}
+	for _, field := range []struct {
+		name              string
+		original, current []*mail.Address
+	}{{"To", []*mail.Address{{Address: row.Email}}, msg.To}, {"Cc", row.CC, msg.CC}, {"Bcc", row.BCC, msg.Bcc}} {
+		original, current := sortedEmailAddresses(field.original), sortedEmailAddresses(field.current)
+		if !slices.Equal(original, current) {
+			return nil, &draftAddressChange{field.name, strings.Join(original, ", ") + " → " + strings.Join(current, ", ")}
+		}
 	}
 	msg.MessageID = row.MessageID
 	return message.BuildMIMEMessageForGraph(msg)
 }
+func sortedEmailAddresses(addresses []*mail.Address) []string {
+	out := make([]string, 0, len(addresses))
+	for _, a := range addresses {
+		out = append(out, strings.ToLower(a.Address))
+	}
+	slices.Sort(out)
+	return out
+}
 func gmailSheetSend(ctx context.Context, token, draftID string, snapshot []byte) error {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
 	var receipt struct{ ID string }
 	err := doGoogleJSON(ctx, http.MethodPost, gmailAPIBaseURL+"/users/me/drafts/send", token, map[string]any{"id": draftID, "message": map[string]string{"raw": base64.RawURLEncoding.EncodeToString(snapshot)}}, &receipt)
 	if err == nil && receipt.ID == "" {
@@ -203,6 +256,9 @@ func gmailSheetSend(ctx context.Context, token, draftID string, snapshot []byte)
 	return err
 }
 func gmailSheetSent(ctx context.Context, token, msgID string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
 	q := url.Values{"q": {"rfc822msgid:" + strings.Trim(msgID, "<>")}, "labelIds": {"SENT"}, "maxResults": {"1"}}
 	var list struct{ Messages []struct{ ID string } }
 	return doGoogleJSON(ctx, http.MethodGet, gmailAPIBaseURL+"/users/me/messages?"+q.Encode(), token, nil, &list) == nil && len(list.Messages) > 0 && list.Messages[0].ID != ""

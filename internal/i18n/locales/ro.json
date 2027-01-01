@@ -1,4 +1,5 @@
 {
+  "assistant.specify_draft": "Pregătește o ciornă cu destinatar și scrie „send that draft”.",
   "assistant.upload_first": "Încarcă mai întâi fișierul CSV cu clienți.",
   "assistant.running": "Un lot este în curs. Vezi progresul în foaia cu clienți.",
   "assistant.sheet_changed": "Foaia activă s-a schimbat. Redeschide conversația.",
@@ -26,7 +27,7 @@
   "assistant.csv_error": "Verifică formatul CSV, adresele și coloanele. Maximum 1.000 de rânduri și 1 MiB.",
   "assistant.permission_needed": "Deschide Permisiuni pentru a permite această acțiune pentru acest cont.",
   "assistant.sheet": "Lista de clienți",
-  "assistant.sheet.help": "Încarcă un CSV cu coloana email. Coloane opționale: sender, name, group, subject, body.",
+  "assistant.sheet.help": "Încarcă un CSV cu coloana email. Coloane opționale: sender, name, group, subject, body, cc, bcc.",
   "assistant.permissions": "Permisiuni",
   "assistant.commands": "Comenzi pentru foaie",
   "assistant.permissions_changed": "Permisiunile s-au schimbat. Verifică selecția și salvează din nou.",

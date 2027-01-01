@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 )
 
 const AssistantGrantKey = "assistant_permissions_v1"
@@ -99,4 +100,26 @@ func ForgetAssistantMailbox(ctx context.Context, tx *sql.Tx, id string) error {
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE app_settings SET value=?,updated_at=CURRENT_TIMESTAMP WHERE user_id=? AND key=?", string(b), owner, AssistantGrantKey)
 	return err
+}
+
+// AuthorizeQueuedAssistantLabel rechecks the owner's current selection when
+// the sync worker is ready to send a previously queued label to Gmail.
+func (db *DB) AuthorizeQueuedAssistantLabel(ctx context.Context, entry LabelMutationQueueEntry) (bool, error) {
+	tx, err := db.Write().BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	var allowed bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM app_settings s JOIN json_each(s.value,'$.Actions.rules') g WHERE s.user_id=a.user_id AND s.key=? AND g.value=a.id) FROM label_mutation_queue q JOIN accounts a ON a.id=q.account_id WHERE q.id=? AND q.account_id=? AND q.action_rule_id GLOB ?`, AssistantGrantKey, entry.ID, entry.AccountID, assistantRulePrefix+"*").Scan(&allowed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil || allowed {
+		return allowed, err
+	}
+	if err = db.undoLabelMutationTx(ctx, tx, strconv.FormatInt(entry.ID, 10), map[string]struct{}{}); err != nil {
+		return false, err
+	}
+	return false, tx.Commit()
 }

@@ -1,4 +1,5 @@
 {
+  "assistant.specify_draft": "Prepara un borrador con su destinatario y escribe «send that draft».",
   "assistant.upload_first": "Primero sube el CSV de clientes.",
   "assistant.running": "Hay un lote en curso. Consulta la hoja de clientes.",
   "assistant.sheet_changed": "La hoja activa cambió. Vuelve a abrir la conversación.",
@@ -26,7 +27,7 @@
   "assistant.csv_error": "Comprueba el formato, direcciones y columnas del CSV. Máximo 1000 filas y 1 MiB.",
   "assistant.permission_needed": "Abre Permisos para permitir esta acción en esta cuenta.",
   "assistant.sheet": "Lista de clientes",
-  "assistant.sheet.help": "Sube un CSV con una columna email. Columnas opcionales: sender, name, group, subject, body.",
+  "assistant.sheet.help": "Sube un CSV con una columna email. Columnas opcionales: sender, name, group, subject, body, cc, bcc.",
   "assistant.permissions": "Permisos",
   "assistant.commands": "Comandos de la hoja",
   "assistant.permissions_changed": "Los permisos cambiaron. Revisa la selección y vuelve a guardarla.",

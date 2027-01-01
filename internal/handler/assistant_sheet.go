@@ -21,10 +21,13 @@ const activeSheetKey = "assistant_active_sheet"
 const sheetLimit = 1 << 20
 
 type assistantRow struct {
+	CC, BCC                                      []*mail.Address
 	Email, Sender, Name, Subject, Body, Group    string
+	SendSelected                                 bool
 	AccountID, DraftID, MessageID, State, Detail string
 }
 type assistantSheet struct {
+	Name     string
 	Rows     []assistantRow
 	Receipts map[string][]int
 	Job      *sheetJob
@@ -86,6 +89,11 @@ func parseAssistantCSV(raw string) ([]assistantRow, error) {
 	cols := map[string]int{}
 	for i, h := range heading {
 		k := strings.ToLower(strings.TrimSpace(h))
+		switch k {
+		case "email", "sender", "name", "subject", "body", "group", "cc", "bcc":
+		default:
+			return nil, fmt.Errorf("unsupported CSV column %q", k)
+		}
 		if _, ok := cols[k]; ok {
 			return nil, fmt.Errorf("Duplicate column %q", k)
 		}
@@ -110,6 +118,18 @@ func parseAssistantCSV(raw string) ([]assistantRow, error) {
 			return ""
 		}
 		row := assistantRow{Email: get("email"), Sender: get("sender"), Name: get("name"), Subject: get("subject"), Body: get("body"), Group: get("group"), State: "ready"}
+		for _, col := range []struct {
+			name string
+			out  *[]*mail.Address
+		}{{"cc", &row.CC}, {"bcc", &row.BCC}} {
+			if value := get(col.name); value != "" {
+				list, e := mail.ParseAddressList(value)
+				if e != nil {
+					return nil, fmt.Errorf("invalid %s on row %d", col.name, len(rows)+2)
+				}
+				*col.out = list
+			}
+		}
 		for _, addr := range []string{row.Email, row.Sender} {
 			if addr == "" && row.Email != "" {
 				continue
@@ -132,19 +152,20 @@ func parseAssistantCSV(raw string) ([]assistantRow, error) {
 func (h *Handler) assistantSheetPage(w http.ResponseWriter, r *http.Request, owner string, d views.ChatPageData) {
 	ctx := r.Context()
 	if r.Method == "POST" {
-		var raw string
+		var raw, filename string
 		if strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
 			if err := r.ParseMultipartForm(sheetLimit); err != nil {
 				http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
 				return
 			}
 			defer r.MultipartForm.RemoveAll()
-			f, _, err := r.FormFile("sheet")
+			f, header, err := r.FormFile("sheet")
 			if err != nil {
 				http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
 				return
 			}
 			defer f.Close()
+			filename = header.Filename
 			data, err := io.ReadAll(io.LimitReader(f, sheetLimit+1))
 			if err != nil {
 				http.Error(w, i18n.T(ctx, "server.error.invalid_form"), 400)
@@ -173,6 +194,7 @@ func (h *Handler) assistantSheetPage(w http.ResponseWriter, r *http.Request, own
 		rec, err := h.readSheet(ctx, owner, id)
 		if err == nil && rec.original == "" {
 			rec.Rows = rows
+			rec.Name = filename
 			err = h.saveSheet(ctx, owner, &rec)
 		}
 		if err == nil {

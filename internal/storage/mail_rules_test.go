@@ -549,4 +549,13 @@ func TestAssistantLabelRuleFollowsCurrentGrantAfterEdit(t *testing.T) {
 			t.Fatalf("grant step %d queued %d labels: %v", i, n, err)
 		}
 	}
+	pending, err := db.ListDueLabelMutations(ctx, "acc", LabelProviderGmail, 10)
+	if err != nil || len(pending) != 1 || !pending[0].AssistantRule {
+		t.Fatalf("missing queued assistant origin: %v, %v", pending, err)
+	}
+	allowed, err := db.AuthorizeQueuedAssistantLabel(ctx, pending[0])
+	if err != nil || allowed {
+		t.Fatalf("queued label passed revoked grant: %v %v", allowed, err)
+	}
+
 }

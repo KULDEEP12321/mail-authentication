@@ -56,13 +56,25 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 				t.Errorf("row %d used wrong Gmail", n+1)
 			}
 			drafts[d.ID] = d
+			if d.ID == "7" {
+				io.WriteString(w, "{")
+				return
+			}
 			_ = json.NewEncoder(w).Encode(d)
+		case r.Method == "GET" && r.URL.Path == "/users/me/drafts":
+			if token != "6" || r.URL.Query().Get("q") == "" {
+				t.Error("wrong draft recovery lookup")
+			}
+			io.WriteString(w, `{"drafts":[{"id":"7"}]}`)
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/users/me/drafts/"):
 			id := strings.TrimPrefix(r.URL.Path, "/users/me/drafts/")
 			d := drafts[id]
 			raw, _ := base64.RawURLEncoding.DecodeString(d.Message.Raw)
 			if id == "2" {
 				raw = append([]byte("Cc: outside@example.org\r\n"), raw...)
+			}
+			if id == "5" {
+				raw = append([]byte("Content-Disposition: attachment; filename=plan.txt\r\n"), raw...)
 			}
 			if id == "3" {
 				raw = []byte(strings.Replace(string(raw), "Original wording", "Updated wording", 1))
@@ -97,7 +109,11 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 			io.WriteString(w, `{"snippet":"Meeting moved to Friday","payload":{"headers":[{"name":"Subject","value":"Update from Alex"}]}}`)
 		case r.Method == "GET" && r.URL.Path == "/users/me/messages" && r.URL.Query().Get("labelIds") == "SENT":
 			sentChecks++
-			io.WriteString(w, `{"messages":[]}`)
+			if sentChecks == 1 {
+				io.WriteString(w, `{"messages":[]}`)
+			} else {
+				io.WriteString(w, `{"messages":[{"id":"reconciled"}]}`)
+			}
 		default:
 			t.Errorf("unexpected Gmail call %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(404)
@@ -188,11 +204,11 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 	ask("pilot-8", "hold group: leads")
 	ask("pilot-9", "hold group: leads")
 	ask("pilot-1", "send the next 10")
-	if len(submissions) != 7 || sentChecks != 1 {
+	if len(submissions) != 5 || submissions["11"] != 0 || sentChecks != 1 {
 		t.Fatalf("first send %v, checks %d", submissions, sentChecks)
 	}
 	page := call("/assistant/sheet", nil).Body.String()
-	for _, want := range []string{"delivery unconfirmed", "Draft-only group: leads", "changed sender or recipients"} {
+	for _, want := range []string{"delivery unconfirmed", "Draft-only group: leads", "changed sender or recipients", "changed attachments"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("missing row outcome %s", want)
 		}
@@ -219,7 +235,32 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 	<-finished
 	h.chatState.worker.Lock()
 	h.chatState.worker.Unlock()
-	if len(submissions) != 16 || submissions["4"] != 1 || submissions["20"] != 0 || submissions["19"] != 1 {
+	if len(submissions) != 14 || submissions["4"] != 1 || submissions["20"] != 0 || submissions["19"] != 1 {
 		t.Fatalf("resume: %v", submissions)
 	}
+	// Simulate a process stopping after Gmail accepted row four, before its
+	// receipt reached SQLite. Resuming must search Sent without another POST.
+	sheetID, err := db.GetSetting(t.Context(), "owner", activeSheetKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := h.readSheet(t.Context(), "owner", sheetID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec.Job = &sheetJob{Mode: "send", Indexes: []int{3}, RequestID: "interrupted"}
+	if err := h.saveSheet(t.Context(), "owner", &rec); err != nil {
+		t.Fatal(err)
+	}
+	h = New(db, h.accountStore, h.syncer, h.blobStore, h.auth, "", h.mailboxAuth)
+	h.chatProvider = fake
+	mux = http.NewServeMux()
+	h.RegisterRoutes(mux)
+	ask("pilot-6", "resume batch")
+	ask("pilot-6", "check unconfirmed drafts")
+	rec, err = h.readSheet(t.Context(), "owner", sheetID)
+	if err != nil || rec.Rows[3].State != "sent" || rec.Rows[6].DraftID != "7" || submissions["4"] != 1 || len(drafts) != 100 {
+		t.Fatalf("recovery: %v, send state %s, draft state %s", err, rec.Rows[3].State, rec.Rows[6].State)
+	}
+
 }
