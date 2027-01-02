@@ -214,14 +214,19 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 	}
 	fake.answer = codexchat.Answer{ConfirmedAccount: "pilot", Draft: &codexchat.Draft{Subject: "Follow up", Body: "Hello"}}
 	for _, tc := range []struct{ prompt, notice string }{
-		{"Draft a follow-up", "Start this command"},
+		{"Draft a follow-up", "Which account should save this draft?"},
+		{"i want you to draft a mail to client@example.org", "Which account should save this draft?"},
 		{"missing@example.com: draft a follow-up", "Open Permissions"},
 		{"sales0@example.com: send the next 10", "Sheet commands use"},
 		{"disconnect account", "Start this command"},
 	} {
 		page := call("/assistant", nil)
 		rev := regexp.MustCompile(`name="revision" value="([0-9]+)"`).FindStringSubmatch(page.Body.String())[1]
+		before := len(fake.inputs)
 		response := call("/assistant", url.Values{"prompt": {tc.prompt}, "revision": {rev}, "included_only": {"yes"}, "billing_account": {"pilot"}})
+		if strings.HasPrefix(tc.notice, "Which") && (len(fake.inputs) != before || !strings.Contains(response.Body.String(), `data-draft-sender="sales0@example.com"`)) {
+			t.Fatal("ambiguous draft must offer authorized senders before calling Codex")
+		}
 		if response.Code != 200 || !strings.Contains(response.Body.String(), tc.notice) || len(drafts) != 0 || len(submissions) != 0 {
 			t.Fatalf("unsafe or unclear response to %q", tc.prompt)
 		}

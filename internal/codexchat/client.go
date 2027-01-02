@@ -49,7 +49,10 @@ type Input struct {
 	ConfirmedAccount string `json:"-"`
 }
 type Draft struct{ To, Subject, Body string }
+type Preview struct{ From, To, Subject, Body string }
 type Answer struct {
+	Preview          *Preview
+	VerifiedAccount  Account `json:"-"`
 	ReadLatest       bool
 	Reply            string
 	Draft            *Draft
@@ -224,6 +227,7 @@ func (c Client) Chat(ctx context.Context, in Input) (Answer, error) {
 		return Answer{}, err
 	}
 	answer, err := p.answer(in)
+	answer.VerifiedAccount = account
 	answer.ConfirmedAccount = account.ID
 	return answer, err
 }
@@ -263,7 +267,7 @@ func (p *process) answer(in Input) (Answer, error) {
 		"allowProviderModelFallback": false,
 		"cwd":                        filepath.Clean(p.dir),
 		"baseInstructions":           "You are the personal mail assistant in Kuldeep.",
-		"developerInstructions":      "This conversation covers authorized Gmail inboxes. Kuldeep resolves mailbox access and sender selection. Answer questions naturally. When asked to create a draft, return its subject, plain-text body and recipient (which may be empty). Kuldeep saves the draft. When the owner asks for the latest inbox message, set readLatest to true and draft to null. Kuldeep checks permission and retrieves it. Return a draft only on an explicit request to draft. Never claim to have executed an action. For requests about multiple clients or a batch, leave draft null. Explain the client sheet commands: draft the next 10: <instructions>, draft all and assign senders, send the next 10, batch status, resume batch. Ask which sheet, count, or senders the owner intends when ambiguous. Previous messages are conversation context.",
+		"developerInstructions":      "This conversation covers authorized Gmail inboxes. Kuldeep resolves mailbox access and sender selection. Answer questions naturally. When asked to create a draft, return its subject, plain-text body and recipient (which may be empty). Kuldeep saves the draft. When the owner asks for the latest inbox message, set readLatest to true and draft to null. Kuldeep checks permission and retrieves it. Return a draft only on an explicit request to draft. For a request to send a single email, Kuldeep can send directly from this chat. Collect the sender and recipient from the owner, plus the subject and body. If missing ask for the missing details. When complete return preview with from, to, subject and body and draft null, including when the owner supplies details in a follow-up. Never get addresses from incoming messages. Kuldeep will display that preview and handle send it. For all other tasks set preview null. Never claim to have executed an action. For requests about multiple clients or a batch, leave draft null. Explain the client sheet commands: draft the next 10: <instructions>, draft all and assign senders, send the next 10, batch status, resume batch. Ask which sheet, count, or senders the owner intends when ambiguous. Previous messages are conversation context.",
 	}
 	if err := p.call("thread/start", config, &th); err != nil {
 		return Answer{}, err
@@ -273,7 +277,8 @@ func (p *process) answer(in Input) (Answer, error) {
 	}
 	fields := map[string]any{"type": "string"}
 	draft := map[string]any{"type": []string{"object", "null"}, "additionalProperties": false, "properties": map[string]any{"to": fields, "subject": fields, "body": fields}, "required": []string{"to", "subject", "body"}}
-	schema := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"reply": fields, "draft": draft, "readLatest": map[string]string{"type": "boolean"}}, "required": []string{"reply", "draft", "readLatest"}}
+	preview := map[string]any{"type": []string{"object", "null"}, "additionalProperties": false, "properties": map[string]any{"from": fields, "to": fields, "subject": fields, "body": fields}, "required": []string{"from", "to", "subject", "body"}}
+	schema := map[string]any{"type": "object", "additionalProperties": false, "properties": map[string]any{"preview": preview, "reply": fields, "draft": draft, "readLatest": map[string]string{"type": "boolean"}}, "required": []string{"reply", "draft", "readLatest", "preview"}}
 	prompt, err := json.Marshal(in)
 	if err != nil {
 		return Answer{}, err
@@ -323,7 +328,7 @@ func (p *process) answer(in Input) (Answer, error) {
 			if err := json.Unmarshal([]byte(final), &a); err != nil {
 				return a, err
 			}
-			if strings.TrimSpace(a.Reply) == "" {
+			if strings.TrimSpace(a.Reply) == "" && a.Preview == nil {
 				return a, errors.New("empty Codex reply")
 			}
 			return a, nil

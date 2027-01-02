@@ -23,6 +23,7 @@ type ChatAction struct {
 }
 type ChatSheetRow struct{ Sender, Email, Status, Detail string }
 type ChatPageData struct {
+ DraftSenders []ChatMailbox
 	SheetName, ConfirmPrompt, ConfirmInfo, ConfirmToken string
 	SheetID, BatchProgress, BatchPause                  string
 	Sheet                                               bool
@@ -51,6 +52,7 @@ templ ChatPage(d ChatPageData) {
 			@FontFaces()
 			<link rel="stylesheet" href={ assetver.URL("/assets/css/output.css") }/>
 			@components.Scripts()
+			<script defer src={ assetver.URL("/assets/js/assistant-chat.js") }></script>
 		</head>
 		<body class="bg-background text-foreground">
 			<header class="border-b bg-sidebar text-sidebar-foreground">
@@ -62,7 +64,7 @@ templ ChatPage(d ChatPageData) {
 					}
 				</nav>
 			</header>
-			<main class="mx-auto grid max-w-5xl items-start gap-6 px-4 py-6 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:py-10">
+			<main id="assistant-page" class="mx-auto grid max-w-5xl items-start gap-6 px-4 py-6 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:py-10">
 				<aside class="flex min-w-0 flex-col items-start gap-3">
 					<span class="inline-flex size-10 items-center justify-center rounded-lg border bg-card text-primary">@icon.BotMessageSquare(icon.Props{Class: "size-5"})</span>
 					<h1 class="font-serif text-3xl font-semibold">{ i18n.T(ctx,"assistant.title") }</h1>
@@ -88,7 +90,7 @@ templ ChatPage(d ChatPageData) {
 					}
 				</aside>
 				<div class="settings-card flex min-w-0 flex-col gap-5 rounded-lg border bg-card p-5 text-card-foreground sm:p-6">
-					if d.Notice!="" {
+					if d.Notice!="" && d.Notice!="assistant.sender" {
 						<p role="status" class="rounded-md border bg-muted p-3 text-sm">{ i18n.T(ctx,d.Notice) }</p>
 					}
 					if d.Path != "" || d.Sheet {
@@ -163,11 +165,25 @@ templ ChatPage(d ChatPageData) {
 						} else {
 							<a href="/assistant" class="flex items-center gap-3 border-b pb-4">@icon.Mail(icon.Props{Class: "size-5 text-primary"})<span class="min-w-0 flex-1"><strong class="block">{ d.Name }</strong><span class="break-all text-sm text-muted-foreground">{ d.Email }</span></span>@icon.ChevronRight(icon.Props{Class: "size-4"})</a>
 						}
-						<section aria-live="polite" class="flex flex-col gap-3">
+						<section id="chat-log" aria-live="polite" class="flex flex-col gap-3">
 							for _,m:=range d.Messages {
 								<article class={ "max-w-full rounded-lg border p-3", templ.KV("self-end bg-muted",m.Role=="user"),templ.KV("self-start",m.Role!="user") }><strong class="text-xs text-muted-foreground">{ i18n.T(ctx,"assistant."+m.Role) }</strong><p class="whitespace-pre-wrap break-words text-sm">{ m.Text }</p></article>
 							}
+							if d.Notice=="assistant.sender" {
+								<article id="chat-senders" class="flex max-w-full flex-wrap items-start gap-2 self-start rounded-lg border p-3 text-sm">
+									<p class="w-full">{ i18n.T(ctx,"assistant.sender") }</p>
+									for _,m:=range d.DraftSenders {
+										@button.Button(button.Props{Type: button.TypeButton,Variant:button.VariantOutline, Class:"max-w-full",Attributes:templ.Attributes{"data-draft-sender":m.Email}}) {
+											<span class="truncate">{ m.Email }</span>
+										}
+									}
+								</article>
+							}
 						</section>
+						<template id="chat-pending">
+							<article class="max-w-full self-end rounded-lg border bg-muted p-3"><strong class="text-xs text-muted-foreground">{ i18n.T(ctx,"assistant.user") }</strong><p class="whitespace-pre-wrap break-words text-sm"></p></article>
+							<article role="status" class="flex items-center gap-2 self-start rounded-lg border p-3 text-sm"><span class="size-4 animate-spin rounded-full border-2 border-primary border-t-transparent motion-reduce:animate-none"></span>{ i18n.T(ctx,"assistant.working") }</article>
+						</template>
 						if d.Notice=="assistant.limit" || d.Notice=="assistant.paused" {
 							if d.Prompt!="" {
 								<div class="space-y-2 rounded-md border p-3"><strong class="text-sm">{ i18n.T(ctx,"assistant.message") }</strong><p class="whitespace-pre-wrap break-words text-sm">{ d.Prompt }</p></div>
@@ -176,7 +192,8 @@ templ ChatPage(d ChatPageData) {
 								{ i18n.T(ctx,"settings.operations.refresh") }
 							}
 						} else if d.Subscription.ID!="" && d.Notice!="assistant.unavailable" {
-							<form method="post" action={ templ.SafeURL(d.Path) } class="flex flex-col items-start gap-3 border-t pt-4">
+							<form id="chat-form" method="post" action={ templ.SafeURL(d.Path) } class="flex flex-col items-start gap-3 border-t pt-4">
+								<p role="alert" hidden>{ i18n.T(ctx,"assistant.interrupted") }</p>
 								<input type="hidden" name="_csrf" value={ auth.CSRFToken(ctx, "POST", d.Path) }/>
 								<input type="hidden" name="sheet_id" value={ d.SheetID }/>
 								<input type="hidden" name="revision" value={ d.Revision }/>

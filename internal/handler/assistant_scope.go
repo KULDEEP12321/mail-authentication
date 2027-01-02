@@ -53,7 +53,24 @@ func (h *Handler) resolveChatScope(ctx context.Context, owner, prompt string, da
 	return command, target.ID, notice
 }
 
-var senderPhrase = regexp.MustCompile("(?i)\\bfrom\\s+<?([^\\s<>]+@[^\\s<>]+)")
+var senderPhrase = regexp.MustCompile("(?i)\\b(?:from|using)\\s+<?([^\\s<>]+@[^\\s<>]+)")
+
+// Ask before generating an obvious single draft. Other phrasings still
+// pass through chatTarget before a provider draft can be saved.
+var singleDraft = regexp.MustCompile(`(?i)^(?:(?:please|can you|could you|i want you to)\s+)*(?:draft (?:a|an|one|me|the)\s+|(?:create|write|save) (?:a|an|one) (?:unsent )?draft\b)`)
+
+func (h *Handler) draftChoices(ctx context.Context, owner string, data *views.ChatPageData) bool {
+	grants, err := h.db.AssistantGrants(ctx, owner)
+	if err != nil {
+		return false
+	}
+	for _, m := range data.Accounts {
+		if grants.Allows("draft", m.ID) {
+			data.DraftSenders = append(data.DraftSenders, m)
+		}
+	}
+	return len(data.DraftSenders) > 1
+}
 
 func (h *Handler) chatTarget(ctx context.Context, owner, action string, accounts []views.ChatMailbox, command string) (views.ChatMailbox, string) {
 	var target views.ChatMailbox
