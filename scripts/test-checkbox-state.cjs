@@ -206,6 +206,13 @@ documentListeners.change.unshift(() => changes++)
   assert.equal(parent.checked, false)
   assert.equal(parent.indeterminate, false)
 
+  parent.checked = true
+  parent.dispatchEvent(new FakeEvent('change'))
+  assert.equal(a.checked && b.checked, true, 'select all from empty')
+  parent.checked = false
+  parent.dispatchEvent(new FakeEvent('change'))
+  assert.equal(a.checked || b.checked, false)
+
   // Checking one shows the parent mixed.
   a.checked = true
   a.dispatchEvent(new FakeEvent('change'))

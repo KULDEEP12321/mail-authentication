@@ -33,9 +33,10 @@
     if (!box.matches || !box.matches(MEMBER)) return;
     const group = box.getAttribute("data-checkbox-group");
     if (box.hasAttribute("data-checkbox-group-parent")) {
-      // Each member that changes tells its listeners (see below).
+      // Kuldeep: child listeners recompute the parent synchronously.
+      const checked = box.checked;
       boxes(group).children.forEach((child) => {
-        child.checked = box.checked;
+        child.checked = checked;
       });
     } else {
       updateParent(group);

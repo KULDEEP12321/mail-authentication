@@ -61,6 +61,9 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 		return w
 	}
 	const path = "/assistant/victim-account"
+	if page := call("GET", "/assistant", nil); !strings.Contains(page.Body.String(), `id="chat-prompt"`) || strings.Contains(page.Body.String(), "Choose a Gmail account") {
+		t.Fatal("assistant should open directly into chat")
+	}
 	r := httptest.NewRequest("GET", "/assistant", nil)
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), &auth.User{ID: "attacker"})))
@@ -229,7 +232,7 @@ func TestChatSavesDraftInSelectedGmail(t *testing.T) {
 	}
 }
 
-func TestChatRecoversGmailDraftAfterLostReceipt(t *testing.T) {
+func TestSharedChatRecoversGmailDraftAfterLostReceipt(t *testing.T) {
 	h, _ := chatGmailFixture(t, "Garden reminder", true)
 	fake := &chatPilotFake{answer: codexchat.Answer{Reply: "Draft", Draft: &codexchat.Draft{Subject: "Garden reminder", Body: "Reminder."}}}
 	h.chatProvider = fake
@@ -237,7 +240,7 @@ func TestChatRecoversGmailDraftAfterLostReceipt(t *testing.T) {
 	h.RegisterRoutes(mux)
 	for i, revision := range []string{"0", "1", "2"} {
 		v := url.Values{"prompt": {"Draft a reminder"}, "revision": {revision}, "included_only": {"yes"}, "billing_account": {"pilot"}}
-		r := httptest.NewRequest("POST", "/assistant/victim-account", strings.NewReader(v.Encode()))
+		r := httptest.NewRequest("POST", "/assistant", strings.NewReader(v.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r.WithContext(auth.ContextWithUser(r.Context(), &auth.User{ID: "owner"})))

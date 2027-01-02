@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"kuldeep/internal/i18n"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -146,31 +145,32 @@ func (p assistantGmailPart) bodyText() string {
 	}
 	return ""
 }
-func (h *Handler) assistantLatest(ctx context.Context, owner, id string) (string, error) {
+func (h *Handler) assistantLatest(ctx context.Context, owner, id string) (inboxResult, error) {
 	h.chatState.grants.RLock()
 	defer h.chatState.grants.RUnlock()
 	if err := h.allowAssistant(ctx, owner, "read", id); err != nil {
-		return "", err
+		return inboxResult{}, err
 	}
 	token, err := h.assistantGmailToken(ctx, id)
 	if err != nil {
-		return "", err
+		return inboxResult{}, err
 	}
 	var list struct{ Messages []struct{ ID string } }
 	base := gmailAPIBaseURL + "/users/me/messages"
 	if err := doGoogleJSON(ctx, http.MethodGet, base+"?labelIds=INBOX&maxResults=1", token, nil, &list); err != nil {
-		return "", err
+		return inboxResult{}, err
 	}
 	if len(list.Messages) == 0 {
-		return i18n.T(ctx, "mail.empty.description"), nil
+		return inboxResult{}, nil
 	}
 	var m struct {
-		Snippet string
-		Payload assistantGmailPart
+		InternalDate int64 `json:"internalDate,string"`
+		Snippet      string
+		Payload      assistantGmailPart
 	}
 	uri := base + "/" + url.PathEscape(list.Messages[0].ID) + "?format=full"
 	if err := doGoogleJSONWithLimit(ctx, http.MethodGet, uri, token, nil, &m, 8<<20); err != nil {
-		return "", err
+		return inboxResult{}, err
 	}
 	headers := map[string]string{}
 	for _, v := range m.Payload.Headers {
@@ -183,7 +183,7 @@ func (h *Handler) assistantLatest(ctx context.Context, owner, id string) (string
 	if runes := []rune(body); len(runes) > 6000 {
 		body = string(runes[:6000]) + "…"
 	}
-	return fmt.Sprintf("%s\n%s · %s\n%s", headers["subject"], headers["from"], headers["date"], body), nil
+	return inboxResult{m.InternalDate, fmt.Sprintf("%s\n%s · %s\n%s", headers["subject"], headers["from"], headers["date"], body)}, nil
 }
 func gmailSheetCreate(ctx context.Context, token string, row *assistantRow, subject, body string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)

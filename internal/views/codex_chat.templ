@@ -13,7 +13,6 @@ import (
 	"kuldeep/internal/auth"
 	"kuldeep/internal/codexchat"
 	"kuldeep/internal/i18n"
-	"net/url"
 	"slices"
 )
 
@@ -84,7 +83,7 @@ templ ChatPage(d ChatPageData) {
 					if d.Subscription.Email!="" {
 						<p class="break-all text-sm text-muted-foreground">{ i18n.T(ctx,"assistant.chatgpt_account","email",d.Subscription.Email) }</p>
 					}
-					if !d.NeedLogin && d.Path=="" && d.Subscription.Email!="" {
+					if !d.NeedLogin && d.Path=="/assistant" && d.Subscription.Email!="" {
 						@chatLoginButton(true)
 					}
 				</aside>
@@ -155,16 +154,15 @@ templ ChatPage(d ChatPageData) {
 								{ i18n.T(ctx,"assistant.continue") }
 							}
 						</div>
-					} else if !d.NeedLogin && d.Subscription.Email!="" && d.Path=="" {
-						<h2 class="text-base font-semibold">{ i18n.T(ctx,"assistant.choose") }</h2>
-						for _,a:=range d.Accounts {
-							<a class="flex items-center gap-3 rounded-lg border p-4 hover:bg-accent focus-visible:ring-2" href={ templ.SafeURL("/assistant/" + url.PathEscape(a.ID)) }>@icon.Mail(icon.Props{Class: "size-5 text-primary"})<span class="flex min-w-0 flex-1 flex-col"><strong class="truncate text-sm">{ a.Name }</strong><span class="break-all text-sm text-muted-foreground">{ a.Email }</span></span>@icon.ChevronRight(icon.Props{Class: "size-4"})</a>
-						}
-						if len(d.Accounts)==0 {
-							<a href="/settings/accounts" class="underline">{ i18n.T(ctx,"settings.accounts.title") }</a>
-						}
 					} else if !d.NeedLogin && d.Path!="" {
-						<a href="/assistant" class="flex items-center gap-3 border-b pb-4">@icon.Mail(icon.Props{Class: "size-5 text-primary"})<span class="min-w-0 flex-1"><strong class="block">{ d.Name }</strong><span class="break-all text-sm text-muted-foreground">{ d.Email }</span></span>@icon.ChevronRight(icon.Props{Class: "size-4"})</a>
+						if d.Path=="/assistant" {
+							<p class="text-sm text-muted-foreground">{ i18n.T(ctx,"assistant.choose") }</p>
+							if len(d.Accounts)==0 {
+								<a href="/settings/accounts" class="underline">{ i18n.T(ctx,"settings.accounts.title") }</a>
+							}
+						} else {
+							<a href="/assistant" class="flex items-center gap-3 border-b pb-4">@icon.Mail(icon.Props{Class: "size-5 text-primary"})<span class="min-w-0 flex-1"><strong class="block">{ d.Name }</strong><span class="break-all text-sm text-muted-foreground">{ d.Email }</span></span>@icon.ChevronRight(icon.Props{Class: "size-4"})</a>
+						}
 						<section aria-live="polite" class="flex flex-col gap-3">
 							for _,m:=range d.Messages {
 								<article class={ "max-w-full rounded-lg border p-3", templ.KV("self-end bg-muted",m.Role=="user"),templ.KV("self-start",m.Role!="user") }><strong class="text-xs text-muted-foreground">{ i18n.T(ctx,"assistant."+m.Role) }</strong><p class="whitespace-pre-wrap break-words text-sm">{ m.Text }</p></article>

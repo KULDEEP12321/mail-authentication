@@ -103,9 +103,13 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 				return
 			}
 			fmt.Fprintf(w, `{"id":"sent-%s"}`, d.ID)
-		case r.Method == "GET" && r.URL.Path == "/users/me/messages" && r.URL.Query().Get("labelIds") == "INBOX" && token == "0":
+		case r.Method == "GET" && r.URL.Path == "/users/me/messages" && r.URL.Query().Get("labelIds") == "INBOX" && (token == "0" || token == "1"):
 			io.WriteString(w, `{"messages":[{"id":"most-recent"}]}`)
-		case r.Method == "GET" && r.URL.Path == "/users/me/messages/most-recent" && token == "0":
+		case r.Method == "GET" && r.URL.Path == "/users/me/messages/most-recent" && (token == "0" || token == "1"):
+			if token == "1" {
+				io.WriteString(w, `{"internalDate":"123","snippet":"Later meeting"}`)
+				return
+			}
 			io.WriteString(w, `{"snippet":"Meeting moved to Friday","payload":{"headers":[{"name":"Subject","value":"Update from Alex"}]}}`)
 		case r.Method == "GET" && r.URL.Path == "/users/me/messages" && r.URL.Query().Get("labelIds") == "SENT":
 			sentChecks++
@@ -167,7 +171,7 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 		t.Fatalf("import %d %s", w.Code, w.Body.String())
 	}
 	ask := func(id, prompt string) {
-		path := "/assistant/" + id
+		path := strings.TrimSuffix("/assistant/"+id, "/")
 		page := call(path, nil)
 		field := func(name string) string {
 			m := regexp.MustCompile(`name="` + name + `" value="([^"]*)"`).FindStringSubmatch(page.Body.String())
@@ -188,6 +192,7 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 	}
 	form.Set("version", "1")
 	form.Set("read", "pilot-0")
+	form.Add("read", "pilot-1")
 	if w := call("/assistant/permissions", form); w.Code != 303 {
 		t.Fatal("read permission")
 	}
@@ -195,7 +200,16 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 	if !strings.Contains(call("/assistant/pilot-0", nil).Body.String(), "Meeting moved to Friday") {
 		t.Fatal("latest mail was not retrieved")
 	}
-	ask("pilot-0", "draft all")
+	ask("", "Open my latest mail.")
+	if body := call("/assistant", nil).Body.String(); !strings.Contains(body, "Later meeting") || !strings.Contains(body, "sales1@example.com") {
+		t.Fatal("shared chat did not find latest authorized inbox")
+	}
+	ask("", "sales0@example.com: Open my latest mail.")
+	body := call("/assistant", nil).Body.String()
+	if strings.LastIndex(body, "Meeting moved to Friday") <= strings.LastIndex(body, "Later meeting") {
+		t.Fatal("named inbox did not narrow the read")
+	}
+	ask("", "draft all")
 	h.chatState.worker.Lock()
 	h.chatState.worker.Unlock()
 	if len(drafts) != 100 || len(submissions) != 0 {

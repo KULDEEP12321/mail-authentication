@@ -42,7 +42,7 @@
   "assistant.inbox": "受信トレイに戻る",
   "assistant.login": "ChatGPT でサインイン",
   "assistant.continue": "続行",
-  "assistant.choose": "この会話で使う Gmail アカウントを選んでください。",
+  "assistant.choose": "許可したすべての受信トレイで共通のチャットです。特定のメールボックスを使うには先頭にアドレスと半角コロンを入力してください。",
   "assistant.user": "あなた",
   "assistant.assistant": "アシスタント",
   "assistant.message": "メッセージ",

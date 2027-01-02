@@ -85,7 +85,7 @@ func requiresSessionCSRF(r *http.Request) bool {
 		return false
 	}
 	return r.URL.Path == "/auth/logout" || r.URL.Path == RequiredPasswordChangePath ||
-		strings.HasPrefix(r.URL.Path, "/assistant/") || r.URL.Path == "/oauth/authorize" || strings.HasPrefix(r.URL.Path, "/api/settings/mcp/") ||
+		r.URL.Path == "/assistant" || strings.HasPrefix(r.URL.Path, "/assistant/") || r.URL.Path == "/oauth/authorize" || strings.HasPrefix(r.URL.Path, "/api/settings/mcp/") ||
 		strings.HasPrefix(r.URL.Path, "/settings/security/") || ownMailLoginPath(r.URL.Path) ||
 		strings.HasPrefix(r.URL.Path, "/admin/") || strings.HasPrefix(r.URL.Path, "/api/admin/")
 }
@@ -104,7 +104,7 @@ func sessionCSRFFormLimit(path string) int64 {
 	if path == "/assistant/sheet" {
 		return (1 << 20) + (64 << 10)
 	}
-	if strings.HasPrefix(path, "/assistant/") {
+	if path == "/assistant" || strings.HasPrefix(path, "/assistant/") {
 		return 48 << 10
 	}
 	if strings.HasPrefix(path, AdminUsersBulkPath) || strings.HasPrefix(path, "/admin/groups/") {

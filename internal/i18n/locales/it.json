@@ -42,7 +42,7 @@
   "assistant.inbox": "Torna alla posta in arrivo",
   "assistant.login": "Accedi con ChatGPT",
   "assistant.continue": "Continua",
-  "assistant.choose": "Scegli un account Gmail per questa conversazione.",
+  "assistant.choose": "Una chat per tutte le caselle autorizzate. Per usarne una specifica, inizia con l’indirizzo seguito da due punti.",
   "assistant.user": "Tu",
   "assistant.assistant": "Assistente",
   "assistant.message": "Messaggio",

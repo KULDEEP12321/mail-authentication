@@ -42,7 +42,7 @@
   "assistant.inbox": "Volver a la bandeja de entrada",
   "assistant.login": "Iniciar sesión con ChatGPT",
   "assistant.continue": "Continuar",
-  "assistant.choose": "Elige una cuenta de Gmail para esta conversación.",
+  "assistant.choose": "Un chat para todas las bandejas autorizadas. Para usar una cuenta concreta, empieza con su dirección seguida de dos puntos.",
   "assistant.user": "Tú",
   "assistant.assistant": "Asistente",
   "assistant.message": "Mensaje",

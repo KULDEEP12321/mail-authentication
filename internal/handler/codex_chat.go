@@ -40,6 +40,7 @@ type transcript struct {
 	LastDraft               *assistantRow
 	Pending, PendingDraftID string
 	DraftAttempt            *codexchat.Draft
+	DraftAccount            string
 	ConfirmedAccount        string
 }
 
@@ -50,7 +51,7 @@ func (h *Handler) registerChatRoutes(mux *http.ServeMux) {
 	if h.chatProvider == nil {
 		h.chatProvider = codexchat.Client{Path: codexchat.Locate()}
 	}
-	for _, pattern := range []string{"GET /assistant", "GET /assistant/sheet", "POST /assistant/sheet", "GET /assistant/permissions", "POST /assistant/permissions", "POST /assistant/connect", "GET /assistant/{account}", "POST /assistant/{account}"} {
+	for _, pattern := range []string{"GET /assistant", "POST /assistant", "GET /assistant/sheet", "POST /assistant/sheet", "GET /assistant/permissions", "POST /assistant/permissions", "POST /assistant/connect", "GET /assistant/{account}", "POST /assistant/{account}"} {
 		mux.HandleFunc(pattern, h.handleChat)
 	}
 }
@@ -144,11 +145,10 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		readStatus()
 	}
-	if id == "" {
-		render()
-		return
+	data.Path = "/assistant"
+	if id != "" {
+		data.Path += "/" + url.PathEscape(id)
 	}
-	data.Path = "/assistant/" + url.PathEscape(id)
 	busy := false
 	if r.Method == http.MethodPost {
 		if h.chatState.turn.TryLock() {
@@ -250,7 +250,17 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	if confirmBilling {
 		confirmed = r.PostForm.Get("billing_account")
 	}
-	if cmd, arg := assistantAdminCommand(prompt); cmd == "disconnect account" || cmd == "confirm disconnect" || cmd == "revoke token" || cmd == "revoke app" {
+	command := prompt
+	if id == "" {
+		var notice string
+		command, id, notice = h.resolveChatScope(ctx, owner, prompt, &data)
+		if notice != "" {
+			data.Notice = notice
+			show(prompt)
+			return
+		}
+	}
+	if cmd, arg := assistantAdminCommand(command); cmd == "disconnect account" || cmd == "confirm disconnect" || cmd == "revoke token" || cmd == "revoke app" {
 		action := assistantAdminActions[cmd]
 		scope := id
 		if action == "apps" || action == "tokens" {
@@ -295,6 +305,14 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	var answer codexchat.Answer
 	recovering := c.DraftAttempt != nil
 	if recovering {
+		if id == "" {
+			id = c.DraftAccount
+		}
+		for _, m := range data.Accounts {
+			if m.ID == id {
+				data.Email = m.Email
+			}
+		}
 		// A previous request may already have committed at Gmail. A negative
 		// search can be stale, so never replay the create for this request.
 		if err := h.allowAssistant(ctx, owner, "draft", id); err != nil {
@@ -309,17 +327,24 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer = codexchat.Answer{Draft: c.DraftAttempt, ConfirmedAccount: c.ConfirmedAccount}
-	} else if isDirectDraftSend(prompt, c.LastDraft) {
+	} else if isDirectDraftSend(command, c.LastDraft) {
+		if id == "" && c.LastDraft != nil {
+			for _, m := range data.Accounts {
+				if m.ID == c.LastDraft.AccountID {
+					id = m.ID
+				}
+			}
+		}
 		if err = h.checkChatAccount(ctx, confirmed); err == nil {
 			var reply string
 			reply, err = h.sendLastChatDraft(ctx, owner, id, c.LastDraft, save)
 			answer = codexchat.Answer{Reply: reply, ConfirmedAccount: confirmed}
 		}
-	} else if result, handled, opErr := h.assistantOperation(r, owner, id, prompt, confirmed, c.PendingDraftID); handled {
+	} else if result, handled, opErr := h.assistantOperation(r, owner, id, command, confirmed, c.PendingDraftID); handled {
 		answer, err = result, opErr
 	} else {
 		answer, err = h.chatProvider.Chat(ctx, codexchat.Input{
-			Mailbox: data.Email, History: c.Messages, Prompt: prompt, ConfirmedAccount: confirmed,
+			Mailbox: data.Email, History: c.Messages, Prompt: command, ConfirmedAccount: confirmed,
 		})
 	}
 	if err != nil {
@@ -345,12 +370,21 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	c.ConfirmedAccount = answer.ConfirmedAccount
 	if answer.ReadLatest {
 		answer.Draft = nil
-		answer.Reply, err = h.assistantLatest(ctx, owner, id)
+		answer.Reply, err = h.latestInScope(ctx, owner, id, data.Accounts)
 		if err != nil {
 			answer.Reply = assistantActionError(ctx, err)
 		}
 	}
 	if d := answer.Draft; d != nil {
+		if id == "" {
+			target, notice := h.chatTarget(ctx, owner, "draft", data.Accounts, command)
+			if notice != "" {
+				data.Notice = notice
+				show(prompt)
+				return
+			}
+			id, data.Email = target.ID, target.Email
+		}
 		h.chatState.grants.RLock()
 		defer h.chatState.grants.RUnlock()
 		if err := h.allowAssistant(ctx, owner, "draft", id); err != nil {
@@ -359,6 +393,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !recovering {
+			c.DraftAccount = id
 			c.DraftAttempt = d
 			if err := save(); err != nil {
 				http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)

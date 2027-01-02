@@ -42,7 +42,7 @@
   "assistant.inbox": "Înapoi la mesaje primite",
   "assistant.login": "Conectare cu ChatGPT",
   "assistant.continue": "Continuă",
-  "assistant.choose": "Alege un cont Gmail pentru această conversație.",
+  "assistant.choose": "Un chat pentru toate conturile autorizate. Pentru un anumit cont, începe cu adresa urmată de două puncte.",
   "assistant.user": "Tu",
   "assistant.assistant": "Asistent",
   "assistant.message": "Mesaj",

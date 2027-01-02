@@ -42,7 +42,7 @@
   "assistant.inbox": "返回收件箱",
   "assistant.login": "使用 ChatGPT 登录",
   "assistant.continue": "继续",
-  "assistant.choose": "选择用于此对话的 Gmail 帐号。",
+  "assistant.choose": "在一个对话中使用所有已授权的邮箱。如需指定邮箱，请在开头输入邮箱地址和英文冒号。",
   "assistant.user": "你",
   "assistant.assistant": "助手",
   "assistant.message": "消息",
