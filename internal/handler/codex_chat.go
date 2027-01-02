@@ -34,6 +34,8 @@ type chatRuntime struct {
 	cancelLogin context.CancelFunc
 }
 type transcript struct {
+	Preview                 *chatPreview
+	LastWasDraft            bool
 	Revision                int
 	Messages                []codexchat.Message
 	ConfirmToken            string
@@ -172,7 +174,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return h.db.SetSetting(ctx, owner, key, string(b))
 	}
 	show := func(prompt string) {
-		if r.Method == http.MethodPost {
+		if r.Method == http.MethodPost && data.Subscription.ID == "" {
 			readStatus()
 		}
 
@@ -194,6 +196,9 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			data.Notice = "assistant.busy"
 		}
 		data.Messages = c.Messages
+		if data.Notice == "assistant.sender" {
+			data.Messages = append(data.Messages, codexchat.Message{Role: "user", Text: prompt})
+		}
 		render()
 	}
 	if r.Method == "GET" {
@@ -238,6 +243,13 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		c.ConfirmToken = ""
 		c.DraftAttempt = nil
 		c.PendingDraftID = message.NewMessageID()
+	}
+	// An unrelated or failed follow-up must not leave "send it" pointing
+	// to an older message. Named draft commands are handled separately.
+	_, nextCommand := parseChatScope(prompt, data.Accounts)
+	if !sendPreview.MatchString(nextCommand) {
+		c.Preview = nil
+		c.LastWasDraft = false
 	}
 	c.Pending = prompt
 
@@ -327,7 +339,16 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		answer = codexchat.Answer{Draft: c.DraftAttempt, ConfirmedAccount: c.ConfirmedAccount}
-	} else if isDirectDraftSend(command, c.LastDraft) {
+	} else if sendPreview.MatchString(command) && !c.LastWasDraft {
+		answer.VerifiedAccount, err = h.chatProvider.Status(ctx)
+		if err == nil && (confirmed == "" || confirmed != answer.VerifiedAccount.ID) {
+			err = codexchat.ErrBilling
+		}
+		if err == nil {
+			answer.Reply, err = h.deliverPreview(ctx, owner, data.Accounts, id, &c, save)
+			answer.ConfirmedAccount = confirmed
+		}
+	} else if isDirectDraftSend(command, c.LastDraft) || (c.LastWasDraft && sendPreview.MatchString(command)) {
 		if id == "" && c.LastDraft != nil {
 			for _, m := range data.Accounts {
 				if m.ID == c.LastDraft.AccountID {
@@ -343,6 +364,11 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	} else if result, handled, opErr := h.assistantOperation(r, owner, id, command, confirmed, c.PendingDraftID); handled {
 		answer, err = result, opErr
 	} else {
+		if id == "" && len(data.Accounts) > 1 && singleDraft.MatchString(command) && !senderPhrase.MatchString(command) && h.draftChoices(ctx, owner, &data) {
+			data.Notice = "assistant.sender"
+			show(prompt)
+			return
+		}
 		answer, err = h.chatProvider.Chat(ctx, codexchat.Input{
 			Mailbox: data.Email, History: c.Messages, Prompt: command, ConfirmedAccount: confirmed,
 		})
@@ -367,7 +393,15 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		show(c.Pending)
 		return
 	}
+	// Reuse this turn's verified identity only to render its response.
+	// Each subsequent turn still performs its own live allowance check.
+	data.Subscription = answer.VerifiedAccount
 	c.ConfirmedAccount = answer.ConfirmedAccount
+	c.LastWasDraft = false
+	if answer.Preview != nil && !answer.ReadLatest {
+		answer.Draft = nil
+		c.Preview, answer.Reply = preparePreview(ctx, *answer.Preview, data.Accounts, id)
+	}
 	if answer.ReadLatest {
 		answer.Draft = nil
 		answer.Reply, err = h.latestInScope(ctx, owner, id, data.Accounts)
@@ -378,6 +412,9 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	if d := answer.Draft; d != nil {
 		if id == "" {
 			target, notice := h.chatTarget(ctx, owner, "draft", data.Accounts, command)
+			if notice == "assistant.target" && !senderPhrase.MatchString(command) && h.draftChoices(ctx, owner, &data) {
+				notice = "assistant.sender"
+			}
 			if notice != "" {
 				data.Notice = notice
 				show(prompt)
@@ -411,6 +448,7 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		c.LastWasDraft = true
 		c.LastDraft = &assistantRow{AccountID: id, Sender: data.Email, Email: d.To, Subject: d.Subject, MessageID: c.PendingDraftID, State: "drafted"}
 		answer.Reply = i18n.T(ctx, "assistant.saved") + " · " + d.Subject
 		if data.Path == "/assistant" {
@@ -430,6 +468,10 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 	c.PendingDraftID = ""
 	if err := save(); err != nil {
 		http.Error(w, i18n.T(ctx, "js.common.try_again"), 503)
+		return
+	}
+	if r.Header.Get("X-Kuldeep-Chat") == "inline" {
+		show("")
 		return
 	}
 	http.Redirect(w, r, data.Path, http.StatusSeeOther)

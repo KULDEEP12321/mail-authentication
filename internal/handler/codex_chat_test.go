@@ -121,6 +121,15 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 	if w := call("POST", path, url.Values{"prompt": {"Keep this prompt"}, "revision": {"3"}, "included_only": {"yes"}, "billing_account": {"pilot"}}); w.Code != 303 || len(fake.inputs[3].History) != 4 {
 		t.Fatal("resume did not use last completed conversation")
 	}
+	fake.answer.VerifiedAccount = codexchat.Account{ID: "pilot", Email: "verified@example.com"}
+	inline := httptest.NewRequest("POST", "/assistant", strings.NewReader("prompt=Hello&revision=0&included_only=yes&billing_account=pilot"))
+	inline.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	inline.Header.Set("X-Kuldeep-Chat", "inline")
+	response := httptest.NewRecorder()
+	mux.ServeHTTP(response, ownerRequest(inline))
+	if response.Code != 200 || !strings.Contains(response.Body.String(), "verified@example.com") || !strings.Contains(response.Body.String(), `name="revision" value="1"`) {
+		t.Fatal("inline turn should return the updated conversation without another status check or redirect")
+	}
 	fake.err = io.ErrUnexpectedEOF
 	if w := call("GET", "/assistant", nil); strings.Contains(w.Body.String(), "Sign in with ChatGPT") || !strings.Contains(w.Body.String(), "Codex is unavailable") {
 		t.Fatal("provider outage offered sign-in")
@@ -288,6 +297,18 @@ func TestAssistantSendsOnlyTheAddressedDraftInThisChat(t *testing.T) {
 		case "GET /users/me/drafts/draft-of-this-chat":
 			raw := base64.RawURLEncoding.EncodeToString([]byte("From: owner@example.com\r\nTo: client@example.org\r\nSubject: Garden reminder\r\nContent-Type: text/plain\r\n\r\nVisit on Saturday."))
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "draft-of-this-chat", "message": map[string]string{"raw": raw}})
+		case "POST /users/me/messages/send":
+			var payload struct{ Raw string }
+			if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+				t.Error(err)
+			}
+			raw, _ := base64.RawURLEncoding.DecodeString(payload.Raw)
+			msg, err := inspectAssistantMail(raw)
+			if err != nil || msg.FromEmail != "owner@example.com" || len(msg.To) != 1 || msg.To[0].Address != "client@example.org" || msg.Subject != "Testing" || !strings.Contains(msg.TextBody, "The day is good.") {
+				t.Errorf("incorrect direct mail %v: %v", msg, err)
+			}
+			sends.Add(1)
+			io.WriteString(w, `{"id":"sent-direct"}`)
 		case "POST /users/me/drafts/send":
 			sends.Add(1)
 			io.WriteString(w, `{"id":"sent"}`)
@@ -302,5 +323,24 @@ func TestAssistantSendsOnlyTheAddressedDraftInThisChat(t *testing.T) {
 	ask("send that draft", "3")
 	if sends.Load() != 1 || len(fake.inputs) != 1 {
 		t.Fatalf("got %d sends, %d model turns", sends.Load(), len(fake.inputs))
+	}
+
+	fake.answer = codexchat.Answer{ConfirmedAccount: "pilot", Preview: &codexchat.Preview{From: "owner@example.com", To: "client@example.org", Subject: "Testing", Body: "The day is good."}}
+	ask("Send an email to client@example.org about today", "4")
+	if sends.Load() != 1 {
+		t.Fatal("preview sent mail")
+	}
+	ask("no send it , using the app itself.", "5")
+	ask("send it", "6")
+	if sends.Load() != 2 || len(fake.inputs) != 2 {
+		t.Fatalf("got %d sends, %d turns", sends.Load(), len(fake.inputs))
+	}
+}
+
+func TestAssistantRejectsAmbiguousSend(t *testing.T) {
+	for _, cmd := range []string{"no send it", "don't send it", "send it?", "send it to someone else", "send it later", "do not send it", "send it and delete it", "send it if ready"} {
+		if sendPreview.MatchString(cmd) {
+			t.Error(cmd)
+		}
 	}
 }
