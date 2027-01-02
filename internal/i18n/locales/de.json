@@ -42,6 +42,8 @@
   "assistant.inbox": "Zurück zum Posteingang",
   "assistant.login": "Mit ChatGPT anmelden",
   "assistant.continue": "Weiter",
+  "assistant.target": "Beginne diesen Befehl mit der Postfachadresse und einem Doppelpunkt.",
+  "assistant.sheet_scope": "Tabellenbefehle verwenden den Absender jeder Zeile. Entferne die vorangestellte Adresse.",
   "assistant.choose": "Ein Chat für alle freigegebenen Posteingänge. Für ein bestimmtes Konto beginne mit der Adresse und einem Doppelpunkt.",
   "assistant.user": "Du",
   "assistant.assistant": "Assistent",

@@ -42,6 +42,8 @@
   "assistant.inbox": "Voltar à caixa de entrada",
   "assistant.login": "Entrar com ChatGPT",
   "assistant.continue": "Continuar",
+  "assistant.target": "Comece o comando com o endereço da conta seguido de dois pontos.",
+  "assistant.sheet_scope": "Os comandos da planilha usam o remetente de cada linha. Remova o prefixo da conta.",
   "assistant.choose": "Um chat para todas as caixas autorizadas. Para usar uma conta específica, comece pelo endereço seguido de dois pontos.",
   "assistant.user": "Você",
   "assistant.assistant": "Assistente",

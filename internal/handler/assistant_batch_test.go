@@ -209,6 +209,23 @@ func TestAssistantHundredClientBatch(t *testing.T) {
 	if strings.LastIndex(body, "Meeting moved to Friday") <= strings.LastIndex(body, "Later meeting") {
 		t.Fatal("named inbox did not narrow the read")
 	}
+	if fake.inputs[len(fake.inputs)-1].Mailbox != "sales0@example.com" {
+		t.Fatal("named account missing from chat context")
+	}
+	fake.answer = codexchat.Answer{ConfirmedAccount: "pilot", Draft: &codexchat.Draft{Subject: "Follow up", Body: "Hello"}}
+	for _, tc := range []struct{ prompt, notice string }{
+		{"Draft a follow-up", "Start this command"},
+		{"missing@example.com: draft a follow-up", "Open Permissions"},
+		{"sales0@example.com: send the next 10", "Sheet commands use"},
+		{"disconnect account", "Start this command"},
+	} {
+		page := call("/assistant", nil)
+		rev := regexp.MustCompile(`name="revision" value="([0-9]+)"`).FindStringSubmatch(page.Body.String())[1]
+		response := call("/assistant", url.Values{"prompt": {tc.prompt}, "revision": {rev}, "included_only": {"yes"}, "billing_account": {"pilot"}})
+		if response.Code != 200 || !strings.Contains(response.Body.String(), tc.notice) || len(drafts) != 0 || len(submissions) != 0 {
+			t.Fatalf("unsafe or unclear response to %q", tc.prompt)
+		}
+	}
 	ask("", "draft all")
 	h.chatState.worker.Lock()
 	h.chatState.worker.Unlock()

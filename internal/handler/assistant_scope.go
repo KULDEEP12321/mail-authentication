@@ -29,12 +29,15 @@ func parseChatScope(prompt string, accounts []views.ChatMailbox) ([]views.ChatMa
 // also needs an explicit address so a grant edit cannot retarget confirmation.
 func (h *Handler) resolveChatScope(ctx context.Context, owner, prompt string, data *views.ChatPageData) (string, string, string) {
 	accounts, command := parseChatScope(prompt, data.Accounts)
-	if accounts == nil && len(data.Accounts) > 0 {
+	if command == "" {
 		return "", "", "assistant.permission_needed"
 	}
 	named := command != prompt
 	if named && isSheetCommand(command) {
-		return "", "", "assistant.commands"
+		return "", "", "assistant.sheet_scope"
+	}
+	if named {
+		data.Email = accounts[0].Email
 	}
 	data.Accounts = accounts
 	cmd, _ := assistantAdminCommand(command)
@@ -43,7 +46,7 @@ func (h *Handler) resolveChatScope(ctx context.Context, owner, prompt string, da
 		return command, "", ""
 	}
 	if !named && (cmd == "disconnect account" || cmd == "confirm disconnect") {
-		return "", "", "assistant.choose"
+		return "", "", "assistant.target"
 	}
 	target, notice := h.chatTarget(ctx, owner, action, accounts, "")
 	data.Email = target.Email
@@ -60,7 +63,7 @@ func (h *Handler) chatTarget(ctx context.Context, owner, action string, accounts
 	}
 	senders := senderPhrase.FindAllStringSubmatch(command, -1)
 	if len(senders) > 1 {
-		return target, "assistant.choose"
+		return target, "assistant.target"
 	}
 	for _, m := range accounts {
 		if !grants.Allows(action, m.ID) {
@@ -70,7 +73,7 @@ func (h *Handler) chatTarget(ctx context.Context, owner, action string, accounts
 			continue
 		}
 		if target.ID != "" {
-			return views.ChatMailbox{}, "assistant.choose"
+			return views.ChatMailbox{}, "assistant.target"
 		}
 		target = m
 	}

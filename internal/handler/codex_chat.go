@@ -413,6 +413,9 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		}
 		c.LastDraft = &assistantRow{AccountID: id, Sender: data.Email, Email: d.To, Subject: d.Subject, MessageID: c.PendingDraftID, State: "drafted"}
 		answer.Reply = i18n.T(ctx, "assistant.saved") + " · " + d.Subject
+		if data.Path == "/assistant" {
+			answer.Reply += "\n" + i18n.T(ctx, "mail.sort.sender") + " · " + data.Email
+		}
 		if d.To != "" {
 			answer.Reply += "\n" + d.To
 		}

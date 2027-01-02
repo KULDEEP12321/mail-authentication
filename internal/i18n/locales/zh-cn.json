@@ -42,6 +42,8 @@
   "assistant.inbox": "返回收件箱",
   "assistant.login": "使用 ChatGPT 登录",
   "assistant.continue": "继续",
+  "assistant.target": "请在命令开头输入邮箱地址和英文冒号。",
+  "assistant.sheet_scope": "表格命令使用每行的发件人。请去掉邮箱前缀。",
   "assistant.choose": "在一个对话中使用所有已授权的邮箱。如需指定邮箱，请在开头输入邮箱地址和英文冒号。",
   "assistant.user": "你",
   "assistant.assistant": "助手",

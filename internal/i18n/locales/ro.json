@@ -42,6 +42,8 @@
   "assistant.inbox": "Înapoi la mesaje primite",
   "assistant.login": "Conectare cu ChatGPT",
   "assistant.continue": "Continuă",
+  "assistant.target": "Începe comanda cu adresa contului urmată de două puncte.",
+  "assistant.sheet_scope": "Comenzile tabelului folosesc expeditorul fiecărui rând. Elimină prefixul contului.",
   "assistant.choose": "Un chat pentru toate conturile autorizate. Pentru un anumit cont, începe cu adresa urmată de două puncte.",
   "assistant.user": "Tu",
   "assistant.assistant": "Asistent",

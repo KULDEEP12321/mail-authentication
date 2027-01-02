@@ -42,6 +42,8 @@
   "assistant.inbox": "受信トレイに戻る",
   "assistant.login": "ChatGPT でサインイン",
   "assistant.continue": "続行",
+  "assistant.target": "コマンドの先頭にメールアドレスと半角コロンを入力してください。",
+  "assistant.sheet_scope": "シートのコマンドでは各行の送信者を使います。先頭のメールアドレスを削除してください。",
   "assistant.choose": "許可したすべての受信トレイで共通のチャットです。特定のメールボックスを使うには先頭にアドレスと半角コロンを入力してください。",
   "assistant.user": "あなた",
   "assistant.assistant": "アシスタント",
