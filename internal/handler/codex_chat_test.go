@@ -82,6 +82,18 @@ func TestChatFollowsUpOnlyInSelectedOwnedMailbox(t *testing.T) {
 	if len(fake.inputs) != 2 || len(fake.inputs[1].History) != 2 || fake.inputs[1].History[1].Text != "The reminder is for Friday." {
 		t.Fatalf("missing follow-up history: %+v", fake.inputs)
 	}
+	h.chatState.turn.Lock()
+	busyRead := call("GET", path, nil)
+	busyPost := call("POST", path, url.Values{"prompt": {"Unsent follow-up"}, "revision": {"1"}})
+	h.chatState.turn.Unlock()
+	if busyRead.Code != http.StatusOK || !strings.Contains(busyRead.Body.String(), "Which day did you say?") {
+		t.Fatal("busy conversation did not open normally")
+	}
+	for _, want := range []string{`role="status"`, "Which day did you say?", "Unsent follow-up</textarea>", `name="revision" value="1"`} {
+		if busyPost.Code != http.StatusConflict || !strings.Contains(busyPost.Body.String(), want) || len(fake.inputs) != 2 {
+			t.Fatalf("busy submission missing %q or replayed a turn", want)
+		}
+	}
 	stale := call("POST", path, url.Values{"prompt": {"Review <Friday>"}, "revision": {"1"}})
 	if stale.Code != http.StatusConflict || len(fake.inputs) != 2 {
 		t.Fatal("replayed stale turn")

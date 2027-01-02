@@ -149,11 +149,14 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data.Path = "/assistant/" + url.PathEscape(id)
-	if !h.chatState.turn.TryLock() {
-		http.Error(w, i18n.T(ctx, "assistant.busy"), http.StatusConflict)
-		return
+	busy := false
+	if r.Method == http.MethodPost {
+		if h.chatState.turn.TryLock() {
+			defer h.chatState.turn.Unlock()
+		} else {
+			busy = true
+		}
 	}
-	defer h.chatState.turn.Unlock()
 	key := "assistant_conversation_" + id
 	raw, err := h.db.GetSetting(ctx, owner, key)
 	var c transcript
@@ -186,6 +189,10 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		data.Revision = strconv.Itoa(c.Revision)
+		if busy {
+			data.Revision = r.PostForm.Get("revision")
+			data.Notice = "assistant.busy"
+		}
 		data.Messages = c.Messages
 		render()
 	}
@@ -194,6 +201,11 @@ func (h *Handler) handleChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	prompt := strings.TrimSpace(r.PostForm.Get("prompt"))
+	if busy {
+		responseStatus = http.StatusConflict
+		show(prompt)
+		return
+	}
 	rev, err := strconv.Atoi(r.PostForm.Get("revision"))
 	if err != nil || rev != c.Revision {
 		// A browser can replay a completed submission when the user goes back.
